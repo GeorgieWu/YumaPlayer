@@ -38,6 +38,8 @@ internal fun UnifiedPlayerSheetLayers(
     expansionFractionProvider: () -> Float,
     lyricsFractionProvider: () -> Float,
     queueFractionProvider: () -> Float,
+    isPreparingLyricsProvider: () -> Boolean = { false },
+    isPreparingQueueProvider: () -> Boolean = { false },
     playbackProgress: StateFlow<Long>,
     fullPlayerVisualState: FullPlayerVisualState,
     onAction: (PlayerAction) -> Unit,
@@ -56,6 +58,7 @@ internal fun UnifiedPlayerSheetLayers(
     modifier: Modifier = Modifier,
     onSeekStarted: () -> Unit,
     dragHandler: SheetVerticalDragGestureHandler? = null,
+    onBadgeClick: () -> Unit = {},
 ) {
     val density = LocalDensity.current.density
     val canvasState = rememberPlayerCanvasState(state.trackUrl, state.title, state.artist)
@@ -161,12 +164,13 @@ internal fun UnifiedPlayerSheetLayers(
                         queueFractionProvider = queueFractionProvider,
                         isVisible = isFullPlayerVisible,
                         likeBurst = likeBurst,
+                        onBadgeClick = onBadgeClick,
                     )
                 }
 
 
             val isLyricsMounted by remember {
-                derivedStateOf { lyricsFractionProvider() > 0.001f }
+                derivedStateOf { lyricsFractionProvider() > 0.001f || isPreparingLyricsProvider() }
             }
 
             if (isLyricsMounted) {
@@ -185,7 +189,7 @@ internal fun UnifiedPlayerSheetLayers(
             }
 
             val isQueueMounted by remember {
-                derivedStateOf { queueFractionProvider() > 0.001f }
+                derivedStateOf { queueFractionProvider() > 0.001f || isPreparingQueueProvider() }
             }
 
             if (isQueueMounted) {

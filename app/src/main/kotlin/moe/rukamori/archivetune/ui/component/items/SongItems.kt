@@ -47,6 +47,7 @@ import moe.rukamori.archivetune.innertube.models.SongItem
 import moe.rukamori.archivetune.innertube.models.YTItem
 import moe.rukamori.archivetune.models.MediaMetadata
 import moe.rukamori.archivetune.playback.queues.LocalAlbumRadio
+import moe.rukamori.archivetune.ui.theme.coverBorder
 import moe.rukamori.archivetune.ui.utils.resize
 import moe.rukamori.archivetune.utils.joinByBullet
 import moe.rukamori.archivetune.utils.makeTimeString
@@ -201,12 +202,16 @@ fun SongGridItem(
     },
     badges = badges,
     thumbnailContent = {
+        val shape = RoundedCornerShape(GridThumbnailCornerRadius)
         ItemThumbnail(
             thumbnailUrl = song.song.thumbnailUrl,
             isActive = isActive,
             isPlaying = isPlaying,
-            shape = RoundedCornerShape(GridThumbnailCornerRadius),
-            modifier = Modifier.size(thumbnailHeight),
+            shape = shape,
+            modifier =
+                Modifier
+                    .size(thumbnailHeight)
+                    .coverBorder(shape = shape),
         )
         if (!isActive) {
             OverlayPlayButton(
@@ -387,6 +392,7 @@ fun YouTubeGridItem(
     isPlaying: Boolean = false,
     fillMaxWidth: Boolean = false,
     thumbnailHeight: Dp = GridThumbnailHeight,
+    onPlayClick: (() -> Unit)? = null,
 ) = GridItem(
     title = {
         MarqueeText(
@@ -426,6 +432,12 @@ fun YouTubeGridItem(
             isPlaying = isPlaying,
             shape = shape,
             thumbnailRatio = thumbnailRatio,
+            modifier =
+                if (thumbnailRatio == 1f) {
+                    Modifier.coverBorder(shape = shape)
+                } else {
+                    Modifier
+                },
         )
 
         if (item is SongItem && !isActive) {
@@ -435,21 +447,30 @@ fun YouTubeGridItem(
         }
 
         AlbumPlayButton(
-            visible = playerConnection != null && item is AlbumItem && !isActive,
+            visible =
+                if (onPlayClick != null) {
+                    (item is AlbumItem || item is PlaylistItem) && !isActive
+                } else {
+                    playerConnection != null && item is AlbumItem && !isActive
+                },
             onClick = {
-                coroutineScope?.launch(Dispatchers.IO) {
-                    var albumWithSongs = database.albumWithSongs(item.id).first()
-                    if (albumWithSongs?.songs.isNullOrEmpty()) {
-                        YouTube
-                            .album(item.id)
-                            .onSuccess { albumPage ->
-                                database.transaction { insert(albumPage) }
-                                albumWithSongs = database.albumWithSongs(item.id).first()
-                            }.onFailure { reportException(it) }
-                    }
-                    albumWithSongs?.let {
-                        withContext(Dispatchers.Main) {
-                            playerConnection?.playQueue(LocalAlbumRadio(it))
+                if (onPlayClick != null) {
+                    onPlayClick()
+                } else {
+                    coroutineScope?.launch(Dispatchers.IO) {
+                        var albumWithSongs = database.albumWithSongs(item.id).first()
+                        if (albumWithSongs?.songs.isNullOrEmpty()) {
+                            YouTube
+                                .album(item.id)
+                                .onSuccess { albumPage ->
+                                    database.transaction { insert(albumPage) }
+                                    albumWithSongs = database.albumWithSongs(item.id).first()
+                                }.onFailure { reportException(it) }
+                        }
+                        albumWithSongs?.let {
+                            withContext(Dispatchers.Main) {
+                                playerConnection?.playQueue(LocalAlbumRadio(it))
+                            }
                         }
                     }
                 }
