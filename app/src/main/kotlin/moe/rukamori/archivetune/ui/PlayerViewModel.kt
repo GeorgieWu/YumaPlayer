@@ -88,7 +88,7 @@ class PlayerViewModel @Inject constructor(
         ?: (application?.let { LyricsTranslationUseCaseImpl(it) } ?: object : LyricsTranslationUseCase {
             override suspend fun translateAi(lyrics: String, targetLanguage: String): String = lyrics
             override suspend fun onAiTranslationFailed() {}
-            override suspend fun translateStandard(lyrics: String, targetLanguage: String): String = lyrics
+            override suspend fun translateStandard(lyrics: String, targetLanguage: String, trackId: String?): String = lyrics
         })
 
     private val _uiState = MutableStateFlow(PlayerUiState())
@@ -143,6 +143,8 @@ class PlayerViewModel @Inject constructor(
         ioDispatcher = ioDispatcher,
         defaultDispatcher = defaultDispatcher,
     )
+
+    val parsedLyrics: StateFlow<ParsedLyricsState> = lyricsDelegate.parsedLyrics
 
     val progressTicker = ProgressTicker(
         coroutineScope = viewModelScope,
@@ -412,6 +414,7 @@ class PlayerViewModel @Inject constructor(
         }
 
         lyricsDelegate.cancelJobs()
+        lyricsDelegate.onTrackChanged(trackUrl)
 
         _uiState.update {
             it.copy(

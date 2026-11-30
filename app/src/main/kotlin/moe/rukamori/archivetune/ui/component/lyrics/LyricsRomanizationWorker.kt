@@ -13,7 +13,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
-import com.mocharealm.accompanist.lyrics.core.model.SyncedLyrics
 import kotlin.coroutines.cancellation.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
@@ -34,9 +33,9 @@ internal fun LyricsRomanizationEffect(
     isTtmlFormat: Boolean,
     romanizationPreferences: LyricsRomanizationPreferences,
     isReadyToParse: Boolean,
-    onEnrichedLyrics: (SyncedLyrics) -> Unit,
+    onRomanizationMap: (Map<Int, List<String?>>) -> Unit = {},
 ) {
-    val latestOnEnrichedLyrics = rememberUpdatedState(onEnrichedLyrics)
+    val latestOnRomanizationMap = rememberUpdatedState(onRomanizationMap)
     var appliedRomanizationKey by remember(lyricsEntries, isTtmlFormat) {
         mutableStateOf<Any?>(null)
     }
@@ -102,10 +101,10 @@ internal fun LyricsRomanizationEffect(
                 jobs.awaitAll().forEach { (index, romanized) ->
                     tempMap[index] = romanized
                 }
-                buildSyncedLyrics(boundedEntries, isTtmlFormat, tempMap)
+                tempMap
             } ?: return@LaunchedEffect
 
         appliedRomanizationKey = romanizationKey
-        latestOnEnrichedLyrics.value(enriched)
+        latestOnRomanizationMap.value(enriched)
     }
 }

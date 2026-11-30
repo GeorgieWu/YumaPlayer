@@ -24,6 +24,7 @@ import moe.rukamori.archivetune.audiodsp.CrossfadeConstants
 import moe.rukamori.archivetune.audiodsp.CrossfadeTarget
 import moe.rukamori.archivetune.audiodsp.boundedFoldMs
 import moe.rukamori.archivetune.audiodsp.fadeProgress
+import moe.rukamori.archivetune.constants.TransitionMode
 import moe.rukamori.archivetune.playback.MusicService
 import moe.rukamori.archivetune.playback.engine.ExoDeckController
 import moe.rukamori.archivetune.playback.bumpCrossfadePlanGeneration
@@ -228,6 +229,9 @@ internal fun MusicService.cancelCrossfade(
     crossfadeJob?.cancel()
     crossfadeJob = null
     isCrossfading = false
+    if (transitionMode != TransitionMode.CROSSMIX) {
+        updateTransitionMarker(null)
+    }
     crossfadeHandoffInProgress = false
     activeAutomixPlan = null
     crossfadeProgress = 0f

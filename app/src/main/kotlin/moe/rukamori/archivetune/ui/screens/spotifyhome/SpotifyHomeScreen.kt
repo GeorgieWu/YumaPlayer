@@ -27,6 +27,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavController
 import dev.chrisbanes.haze.HazeState
 import dev.chrisbanes.haze.hazeSource
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
@@ -35,13 +36,28 @@ import moe.rukamori.archivetune.ui.main.LocalPlayerConnection
 import moe.rukamori.archivetune.ui.scaffold.BindHeaderScroll
 import moe.rukamori.archivetune.R
 import moe.rukamori.archivetune.spotify.SectionType
+import moe.rukamori.archivetune.spotify.Spotify
 import moe.rukamori.archivetune.spotify.SpotifyHomeAction
 import moe.rukamori.archivetune.spotify.SpotifyHomeNavigationEvent
 import moe.rukamori.archivetune.spotify.SpotifyHomeScreenState
 import moe.rukamori.archivetune.spotify.SpotifyHomeViewModel
 import moe.rukamori.archivetune.spotify.SpotifyTracksQueue
+import moe.rukamori.archivetune.spotify.models.SpotifyAlbum
+import moe.rukamori.archivetune.spotify.models.SpotifyImage
+import moe.rukamori.archivetune.spotify.models.SpotifyPlaylist
+import moe.rukamori.archivetune.spotify.models.SpotifyPlaylistTracksRef
+import moe.rukamori.archivetune.spotify.models.SpotifyTrack
+import moe.rukamori.archivetune.spotify.spotifyAwareQueue
 import moe.rukamori.archivetune.spotify.sync.SpotifyLibraryMutations
+import moe.rukamori.archivetune.spotify.toPlaceholderMetadata
+import moe.rukamori.archivetune.utils.reportException
 import moe.rukamori.archivetune.ui.component.ExpressivePullToRefreshBox
+import moe.rukamori.archivetune.ui.component.LocalMenuState
+import moe.rukamori.archivetune.ui.haptics.rememberYumaHaptics
+import moe.rukamori.archivetune.ui.menu.SpotifyAlbumMenu
+import moe.rukamori.archivetune.ui.menu.SpotifyArtistMenu
+import moe.rukamori.archivetune.ui.menu.SpotifyPlaylistMenu
+import moe.rukamori.archivetune.ui.menu.SpotifyTrackMenu
 import moe.rukamori.archivetune.ui.screens.home.HomeSectionHeader
 import moe.rukamori.archivetune.ui.screens.spotifyhome.HomeStatePane
 import moe.rukamori.archivetune.ui.screens.spotifyhome.SpotifyAlbumSectionRow
@@ -67,10 +83,42 @@ fun SpotifyHomeScreen(
         database.likedSpotifyTrackKeys().map { it.toSet() }
     }.collectAsStateWithLifecycle(initialValue = emptySet())
     val scope = rememberCoroutineScope()
+    val menuState = LocalMenuState.current
+    val haptics = rememberYumaHaptics()
     val screenState by viewModel.screenState.collectAsStateWithLifecycle()
     val isRefreshing by viewModel.isRefreshing.collectAsStateWithLifecycle()
     val hazeState = LocalScaffoldHazeState.current
     val lazyListState = rememberLazyListState()
+    val onPlayAlbum: (SpotifyAlbum) -> Unit = { album ->
+        scope.launch {
+            Spotify.album(album.id)
+                .onSuccess { fullAlbum ->
+                    val items = fullAlbum.tracks?.items.orEmpty().mapNotNull { it.toPlaceholderMetadata() }
+                    if (items.isNotEmpty()) {
+                        playerConnection.playQueue(spotifyAwareQueue(fullAlbum.name, items))
+                    }
+                }
+                .onFailure { error ->
+                    if (error is CancellationException) throw error
+                    reportException(error)
+                }
+        }
+    }
+    val onPlayPlaylist: (SpotifyPlaylist) -> Unit = { playlist ->
+        scope.launch {
+            Spotify.playlistTracks(playlist.id)
+                .onSuccess { page ->
+                    val items = page.items.mapNotNull { it.track?.takeUnless(SpotifyTrack::isLocal)?.toPlaceholderMetadata() }
+                    if (items.isNotEmpty()) {
+                        playerConnection.playQueue(spotifyAwareQueue(playlist.name, items))
+                    }
+                }
+                .onFailure { error ->
+                    if (error is CancellationException) throw error
+                    reportException(error)
+                }
+        }
+    }
     BindHeaderScroll(
         connection = headerScrollConnection,
         lazyListState = lazyListState,
@@ -149,6 +197,51 @@ fun SpotifyHomeScreen(
                                 onPlaylistClick = { playlist -> navController.navigate("spotify_playlist/${playlist.id}") },
                                 onAlbumClick = { album -> navController.navigate("spotify_album/${album.id}") },
                                 onArtistClick = { artist -> viewModel.onAction(SpotifyHomeAction.ArtistClick(artist)) },
+                                onPlaylistLongClick = { recent ->
+                                    haptics.longPress()
+                                    val playlist = SpotifyPlaylist(
+                                        id = recent.id,
+                                        name = recent.title,
+                                        images = listOfNotNull(recent.thumbnailUrl?.let { SpotifyImage(url = it) }),
+                                        tracks = SpotifyPlaylistTracksRef(total = recent.trackCount),
+                                    )
+                                    menuState.show {
+                                        SpotifyPlaylistMenu(
+                                            playlist = playlist,
+                                            navController = navController,
+                                            onOpen = { navController.navigate("spotify_playlist/${recent.id}") },
+                                            onDismiss = menuState::dismiss,
+                                        )
+                                    }
+                                },
+                                onAlbumLongClick = { recent ->
+                                    haptics.longPress()
+                                    val album = SpotifyAlbum(
+                                        id = recent.id,
+                                        name = recent.title,
+                                        artists = recent.artists,
+                                        images = listOfNotNull(recent.thumbnailUrl?.let { SpotifyImage(url = it) }),
+                                    )
+                                    menuState.show {
+                                        SpotifyAlbumMenu(
+                                            album = album,
+                                            navController = navController,
+                                            onOpen = { navController.navigate("spotify_album/${recent.id}") },
+                                            onDismiss = menuState::dismiss,
+                                        )
+                                    }
+                                },
+                                onArtistLongClick = { artist ->
+                                    haptics.longPress()
+                                    menuState.show {
+                                        SpotifyArtistMenu(
+                                            artist = artist,
+                                            navController = navController,
+                                            onOpen = { viewModel.onAction(SpotifyHomeAction.ArtistClick(artist)) },
+                                            onDismiss = menuState::dismiss,
+                                        )
+                                    }
+                                },
                                 modifier = Modifier.animateItem()
                             )
                         }
@@ -190,6 +283,27 @@ fun SpotifyHomeScreen(
                                                     )
                                                 )
                                             },
+                                            onTrackLongClick = { track ->
+                                                haptics.longPress()
+                                                menuState.show {
+                                                    SpotifyTrackMenu(
+                                                        track = track,
+                                                        navController = navController,
+                                                        onPlay = {
+                                                            playerConnection.playQueue(
+                                                                SpotifyTracksQueue(
+                                                                    title = section.title,
+                                                                    initialTracks = section.tracks,
+                                                                    startIndex = section.tracks.indexOf(track),
+                                                                    totalCount = section.tracks.size,
+                                                                    hasCustomOrder = true,
+                                                                )
+                                                            )
+                                                        },
+                                                        onDismiss = menuState::dismiss,
+                                                    )
+                                                }
+                                            },
                                             modifier = Modifier.animateItem()
                                         )
                                     }
@@ -197,6 +311,17 @@ fun SpotifyHomeScreen(
                                         SpotifyArtistSectionRow(
                                             artists = section.artists,
                                             onArtistClick = { artist -> viewModel.onAction(SpotifyHomeAction.ArtistClick(artist)) },
+                                            onArtistLongClick = { artist ->
+                                                haptics.longPress()
+                                                menuState.show {
+                                                    SpotifyArtistMenu(
+                                                        artist = artist,
+                                                        navController = navController,
+                                                        onOpen = { viewModel.onAction(SpotifyHomeAction.ArtistClick(artist)) },
+                                                        onDismiss = menuState::dismiss,
+                                                    )
+                                                }
+                                            },
                                             modifier = Modifier.animateItem()
                                         )
                                     }
@@ -204,6 +329,18 @@ fun SpotifyHomeScreen(
                                         SpotifyAlbumSectionRow(
                                             albums = section.albums,
                                             onAlbumClick = { album -> navController.navigate("spotify_album/${album.id}") },
+                                            onPlayAlbum = onPlayAlbum,
+                                            onAlbumLongClick = { album ->
+                                                haptics.longPress()
+                                                menuState.show {
+                                                    SpotifyAlbumMenu(
+                                                        album = album,
+                                                        navController = navController,
+                                                        onOpen = { navController.navigate("spotify_album/${album.id}") },
+                                                        onDismiss = menuState::dismiss,
+                                                    )
+                                                }
+                                            },
                                             modifier = Modifier.animateItem()
                                         )
                                     }
@@ -212,6 +349,18 @@ fun SpotifyHomeScreen(
                                             playlists = section.playlists,
                                             onPlaylistClick = { playlist ->
                                                 navController.navigate("spotify_playlist/${playlist.id}")
+                                            },
+                                            onPlayPlaylist = onPlayPlaylist,
+                                            onPlaylistLongClick = { playlist ->
+                                                haptics.longPress()
+                                                menuState.show {
+                                                    SpotifyPlaylistMenu(
+                                                        playlist = playlist,
+                                                        navController = navController,
+                                                        onOpen = { navController.navigate("spotify_playlist/${playlist.id}") },
+                                                        onDismiss = menuState::dismiss,
+                                                    )
+                                                }
                                             },
                                             modifier = Modifier.animateItem()
                                         )

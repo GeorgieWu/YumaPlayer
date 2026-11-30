@@ -52,6 +52,7 @@ import moe.rukamori.archivetune.utils.isTrackLiked
 import moe.rukamori.archivetune.ui.component.SpotifyTrackListItem
 import moe.rukamori.archivetune.ui.component.YouTubeGridItem
 import moe.rukamori.archivetune.ui.navigation.containerTransformSource
+import moe.rukamori.archivetune.ui.theme.coverBorder
 import moe.rukamori.archivetune.ui.theme.yumaClickable
 
 @Composable
@@ -81,6 +82,7 @@ internal fun SpotifyTrackSectionRow(
     modifier: Modifier = Modifier,
     likedKeys: Set<String> = emptySet(),
     onToggleLike: ((SpotifyTrack) -> Unit)? = null,
+    onTrackLongClick: ((SpotifyTrack) -> Unit)? = null,
 ) {
     LazyHorizontalGrid(
         state = rememberLazyGridState(),
@@ -102,13 +104,18 @@ internal fun SpotifyTrackSectionRow(
                     .width(horizontalItemWidth),
             ) {
                 val isLiked = remember(track, likedKeys) { likedKeys.isTrackLiked(track) }
+                val openTrackMenu = onTrackLongClick?.let { cb -> { cb(track) } }
                 SpotifyTrackListItem(
                     track = track,
                     isLiked = isLiked,
                     onToggleLike = onToggleLike?.let { toggle -> { toggle(track) } },
+                    onMoreClick = openTrackMenu,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .yumaClickable(onClick = { onTrackClick(track) }),
+                        .yumaClickable(
+                            onLongClick = openTrackMenu,
+                            onClick = { onTrackClick(track) },
+                        ),
                 )
             }
         }
@@ -121,6 +128,7 @@ internal fun SpotifyArtistSectionRow(
     artists: List<SpotifyArtist>,
     onArtistClick: (SpotifyArtist) -> Unit,
     modifier: Modifier = Modifier,
+    onArtistLongClick: ((SpotifyArtist) -> Unit)? = null,
 ) {
     LazyRow(
         contentPadding = PaddingValues(horizontal = 16.dp),
@@ -144,7 +152,10 @@ internal fun SpotifyArtistSectionRow(
                         key = "artist-${artist.id}",
                         coverUrl = thumbnail,
                     )
-                    .yumaClickable(onClick = { onArtistClick(artist) }),
+                    .yumaClickable(
+                        onLongClick = onArtistLongClick?.let { cb -> { cb(artist) } },
+                        onClick = { onArtistClick(artist) },
+                    ),
             ) {
                 AsyncImage(
                     model = thumbnail,
@@ -152,7 +163,8 @@ internal fun SpotifyArtistSectionRow(
                     contentScale = ContentScale.Crop,
                     modifier = Modifier
                         .size(140.dp)
-                        .clip(CircleShape),
+                        .clip(CircleShape)
+                        .coverBorder(shape = CircleShape),
                 )
                 Text(
                     text = artist.name,
@@ -172,7 +184,9 @@ internal fun SpotifyArtistSectionRow(
 internal fun SpotifyAlbumSectionRow(
     albums: List<SpotifyAlbum>,
     onAlbumClick: (SpotifyAlbum) -> Unit,
+    onPlayAlbum: (SpotifyAlbum) -> Unit,
     modifier: Modifier = Modifier,
+    onAlbumLongClick: ((SpotifyAlbum) -> Unit)? = null,
 ) {
     LazyRow(
         contentPadding = PaddingValues(horizontal = 16.dp),
@@ -198,13 +212,17 @@ internal fun SpotifyAlbumSectionRow(
                 isActive = false,
                 isPlaying = false,
                 fillMaxWidth = true,
+                onPlayClick = { onPlayAlbum(album) },
                 modifier = Modifier
                     .width(150.dp)
                     .containerTransformSource(
                         key = "album-${album.id}",
                         coverUrl = albumItem.thumbnail,
                     )
-                    .yumaClickable(onClick = { onAlbumClick(album) }),
+                    .yumaClickable(
+                        onLongClick = onAlbumLongClick?.let { cb -> { cb(album) } },
+                        onClick = { onAlbumClick(album) },
+                    ),
             )
         }
     }
@@ -215,7 +233,9 @@ internal fun SpotifyAlbumSectionRow(
 internal fun SpotifyPlaylistSectionRow(
     playlists: List<SpotifyPlaylist>,
     onPlaylistClick: (SpotifyPlaylist) -> Unit,
+    onPlayPlaylist: (SpotifyPlaylist) -> Unit,
     modifier: Modifier = Modifier,
+    onPlaylistLongClick: ((SpotifyPlaylist) -> Unit)? = null,
 ) {
     LazyRow(
         contentPadding = PaddingValues(horizontal = 16.dp),
@@ -244,13 +264,17 @@ internal fun SpotifyPlaylistSectionRow(
                 isActive = false,
                 isPlaying = false,
                 fillMaxWidth = true,
+                onPlayClick = { onPlayPlaylist(playlist) },
                 modifier = Modifier
                     .width(150.dp)
                     .containerTransformSource(
                         key = "playlist-${playlist.id}",
                         coverUrl = playlistItem.thumbnail,
                     )
-                    .yumaClickable(onClick = { onPlaylistClick(playlist) }),
+                    .yumaClickable(
+                        onLongClick = onPlaylistLongClick?.let { cb -> { cb(playlist) } },
+                        onClick = { onPlaylistClick(playlist) },
+                    ),
             )
         }
     }

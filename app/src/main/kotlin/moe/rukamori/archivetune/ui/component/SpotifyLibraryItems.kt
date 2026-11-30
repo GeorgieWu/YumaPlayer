@@ -64,6 +64,7 @@ fun SpotifyLibraryPlaylistListItem(
     onPlay: () -> Unit,
     modifier: Modifier = Modifier,
     position: YumaSegmentPosition = YumaSegmentPosition.Single,
+    onLongClick: (() -> Unit)? = null,
 ) {
     val thumbnailUrl = remember(playlist) { SpotifyMapper.getPlaylistThumbnail(playlist) }
     val yumaColors = LocalYumaColors.current
@@ -79,6 +80,7 @@ fun SpotifyLibraryPlaylistListItem(
                 )
                 .yumaClickable(
                     pressedScale = SettingsAnimations.PressScale,
+                    onLongClick = onLongClick,
                     onClick = { navController.navigate("spotify_playlist/${playlist.id}") },
                 )
                 .yumaGlassCard(
@@ -298,6 +300,7 @@ fun SpotifyTrackListItem(
     isActive: Boolean = false,
     isPlaying: Boolean = false,
     showSongIconPlaceholder: Boolean = true,
+    onMoreClick: (() -> Unit)? = null,
     trailingContent: @Composable RowScope.() -> Unit = {},
 ) {
     val context = LocalContext.current
@@ -343,6 +346,14 @@ fun SpotifyTrackListItem(
                 }
             }
             trailingContent()
+            if (onMoreClick != null) {
+                IconButton(onClick = onMoreClick) {
+                    Icon(
+                        painter = painterResource(R.drawable.more_vert),
+                        contentDescription = null,
+                    )
+                }
+            }
         },
         modifier = modifier,
         isActive = isActive,

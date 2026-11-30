@@ -87,6 +87,7 @@ class ExoDeckController(
                     p.addListener(service.secondaryCrossfadeListener)
                     p.setOffloadEnabled(false)
                     p.skipSilenceEnabled = activeDeck.player.skipSilenceEnabled
+                    p.pauseAtEndOfMediaItems = true
                     reserveDeck = null
                     p to it.djFilter
                 } ?: run {
@@ -190,14 +191,15 @@ class ExoDeckController(
             Timber.tag("ShuffleDiag").e(error, "completeHandoff: failed to set shuffle order on incoming player")
         }
 
-        dualForwardingPlayer.attachPlayer(incomingPlayer)
-
         activeDeck = incomingDeck
         transitionDeck = null
         secondaryCrossfadeTarget = null
         dualPlayerRoleHolder.reset()
 
         service.localPlayer = incomingPlayer
+        service.publishStreamTelemetry(incomingPlayer)
+
+        dualForwardingPlayer.attachPlayer(incomingPlayer)
 
         outgoingPlayer.playWhenReady = false
         outgoingPlayer.volume = 0f
@@ -237,6 +239,13 @@ class ExoDeckController(
         }
     }
 
+    fun promoteDeck(incoming: ExoPlayer, filter: DjFilterAudioProcessor) {
+        activeDeck = ExoDeck(incoming, filter, isIncoming = false)
+        transitionDeck = null
+        secondaryCrossfadeTarget = null
+        dualPlayerRoleHolder.reset()
+    }
+
     fun releaseTransitionDeck() {
         val deckToRelease = transitionDeck ?: return
         transitionDeck = null
@@ -249,6 +258,7 @@ class ExoDeckController(
         runCatching { playerToRelease.stop() }
         runCatching { playerToRelease.clearMediaItems() }
         runCatching { playerToRelease.release() }
+        service.unregisterStreamInspector(playerToRelease)
         service.djFilterByPlayer.remove(playerToRelease)
     }
 
@@ -257,6 +267,7 @@ class ExoDeckController(
         reserveDeck = null
         deck.clearAutomation()
         val player = deck.player
+        runCatching { service.unregisterStreamInspector(player) }
         runCatching { service.djFilterByPlayer.remove(player) }
         runCatching { player.release() }
     }
