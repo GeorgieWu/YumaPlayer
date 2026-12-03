@@ -35,7 +35,6 @@ import moe.rukamori.archivetune.ui.component.horizontalFadingEdge
 import moe.rukamori.archivetune.ui.theme.LocalYumaColors
 import moe.rukamori.archivetune.ui.theme.yumaClickable
 import moe.rukamori.archivetune.ui.theme.yumaGlassCard
-import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.gestures.snapping.SnapLayoutInfoProvider
 import androidx.compose.foundation.gestures.snapping.rememberSnapFlingBehavior
@@ -78,8 +77,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.FilledTonalButton
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -143,7 +140,6 @@ import moe.rukamori.archivetune.ui.component.AlbumGridItem
 import moe.rukamori.archivetune.ui.component.ArtistGridItem
 import moe.rukamori.archivetune.ui.component.MenuState
 import moe.rukamori.archivetune.ui.component.SongGridItem
-import moe.rukamori.archivetune.ui.component.SongListItem
 import moe.rukamori.archivetune.ui.component.SpeedDialGridItem
 import moe.rukamori.archivetune.ui.component.YouTubeGridItem
 import moe.rukamori.archivetune.ui.menu.AlbumMenu
@@ -402,32 +398,8 @@ fun SpeedDialSection(
                                                             key = transformKey,
                                                             coverUrl = coverUrl,
                                                         )
-                                                        .clip(MaterialTheme.shapes.large)
-                                                        .focusable()
-                                                        .combinedClickable(
-                                                            onClick = {
-                                                                when (localItem) {
-                                                                    is Song -> {
-                                                                        if (isActive) {
-                                                                            playerConnection.player.togglePlayPause()
-                                                                        } else {
-                                                                            playSpeedDialQueue(songIndex)
-                                                                        }
-                                                                    }
-
-                                                                    is Album -> {
-                                                                        navController.navigate("album/${localItem.id}")
-                                                                    }
-
-                                                                    is Artist -> {
-                                                                        navController.navigate("artist/${localItem.id}")
-                                                                    }
-
-                                                                    is Playlist -> {
-                                                                        navController.navigate("local_playlist/${localItem.id}")
-                                                                    }
-                                                                }
-                                                            },
+                                                        .yumaClickable(
+                                                            pressedScale = 0.96f,
                                                             onLongClick = {
                                                                 haptics.longPress()
                                                                 menuState.show {
@@ -466,7 +438,32 @@ fun SpeedDialSection(
                                                                     }
                                                                 }
                                                             },
-                                                        ),
+                                                            onClick = {
+                                                                when (localItem) {
+                                                                    is Song -> {
+                                                                        if (isActive) {
+                                                                            playerConnection.player.togglePlayPause()
+                                                                        } else {
+                                                                            playSpeedDialQueue(songIndex)
+                                                                        }
+                                                                    }
+
+                                                                    is Album -> {
+                                                                        navController.navigate("album/${localItem.id}")
+                                                                    }
+
+                                                                    is Artist -> {
+                                                                        navController.navigate("artist/${localItem.id}")
+                                                                    }
+
+                                                                    is Playlist -> {
+                                                                        navController.navigate("local_playlist/${localItem.id}")
+                                                                    }
+                                                                }
+                                                            },
+                                                        )
+                                                        .clip(MaterialTheme.shapes.large)
+                                                        .focusable(),
                                             ) {
                                                 SpeedDialGridItem(
                                                     item = ytItem,
@@ -525,7 +522,6 @@ fun SpeedDialSection(
     }
 }
 
-@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun SpeedDialRandomTile(
     onClick: () -> Unit,
@@ -539,7 +535,10 @@ private fun SpeedDialRandomTile(
         modifier =
             modifier
                 .aspectRatio(1f)
-                .combinedClickable(onClick = onClick),
+                .yumaClickable(
+                    pressedScale = 0.96f,
+                    onClick = onClick,
+                ),
     ) {
         Box(contentAlignment = Alignment.Center) {
             Column(

@@ -1253,6 +1253,8 @@
     <string name="theme_standard_desc">Current: Standard\nCompact player card.</string>
     <string name="codec_info">Codec Info</string>
     <string name="codec_info_desc">Show audio format and sample rate above seekbar</string>
+    <string name="show_inline_lyrics">Inline Lyrics</string>
+    <string name="show_inline_lyrics_desc">Show current lyric line above seekbar</string>
     <string name="ambient_glow">Ambient Glow</string>
     <string name="ambient_glow_desc">Soft neon light around the player card</string>
     <string name="live_background">Live Background</string>
@@ -2380,4 +2382,14 @@
     <string name="signal_path_channels_stereo">Stereo</string>
     <string name="signal_path_channels_multi">%1$d ch</string>
     <string name="signal_path_unknown">Unknown</string>
+    <string name="download_batch_active_title">Downloading</string>
+    <string name="download_batch_active_progress">%1$d of %2$d · %3$d%%</string>
+    <string name="download_batch_failed_title">Downloads failed</string>
+    <string name="download_batch_partial_title">Downloads finished</string>
+    <string name="download_batch_completed_only">%1$d downloaded</string>
+    <string name="download_batch_failed_only">%1$d failed</string>
+    <string name="download_batch_mixed_counts">%1$d downloaded · %2$d failed</string>
+    <string name="download_batch_open">Open</string>
+    <string name="download_batch_cancel">Cancel</string>
+    <string name="download_batch_dismiss">Dismiss</string>
 </resources>
