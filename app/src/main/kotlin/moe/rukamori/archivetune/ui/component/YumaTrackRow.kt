@@ -37,6 +37,8 @@ import moe.rukamori.archivetune.LocalAnimationsDisabled
 import moe.rukamori.archivetune.R
 import moe.rukamori.archivetune.constants.PureBlackKey
 import moe.rukamori.archivetune.constants.SwipeToSongKey
+import moe.rukamori.archivetune.constants.YumaThumbnailCornerRadius
+import moe.rukamori.archivetune.constants.YumaTrackFlatCornerRadius
 import moe.rukamori.archivetune.db.entities.Song
 import moe.rukamori.archivetune.extensions.toMediaItem
 import moe.rukamori.archivetune.ui.screens.settings.components.segmentedSettingsItemShape
@@ -55,8 +57,6 @@ enum class YumaTrackRowStyle {
 }
 
 private val TrackThumbnailSize = 54.dp
-private val TrackThumbnailCornerRadius = 12.dp
-private val TrackFlatCornerRadius = 14.dp
 private val TrackMenuButtonSize = 36.dp
 private val TrackRowMinHeight = 70.dp
 private const val TRACK_ROW_PRESSED_SCALE = 0.97f
@@ -91,11 +91,10 @@ fun YumaTrackRow(
     isActive: Boolean = false,
     isPlaying: Boolean = false,
     isSwipeable: Boolean = true,
-    swipeContentBackgroundColor: Color? = null,
+    swipeContentBackgroundColor: Color = Color.Transparent,
     trailingContent: (@Composable RowScope.() -> Unit)? = null,
 ) {
     val swipeEnabled by rememberPreference(SwipeToSongKey, defaultValue = false)
-    val pureBlack by rememberPreference(PureBlackKey, defaultValue = false)
 
     val subtitle =
         joinByBullet(
@@ -139,13 +138,10 @@ fun YumaTrackRow(
     }
 
     if (isSwipeable && swipeEnabled) {
-        val resolvedSwipeBg =
-            swipeContentBackgroundColor
-                ?: if (pureBlack) Color.Black else MaterialTheme.colorScheme.surface
         SwipeToSongBox(
             mediaItem = song.toMediaItem(),
             modifier = Modifier.fillMaxWidth(),
-            contentBackgroundColor = resolvedSwipeBg,
+            contentBackgroundColor = swipeContentBackgroundColor,
         ) {
             rowContent()
         }
@@ -198,7 +194,7 @@ fun YumaTrackRow(
             ""
         }
 
-    val flatShape = RoundedCornerShape(TrackFlatCornerRadius)
+    val flatShape = RoundedCornerShape(YumaTrackFlatCornerRadius)
     val segmentedShape = segmentedSettingsItemShape(segmentIndex, segmentCount)
 
     val activeBgColor =
@@ -251,15 +247,13 @@ fun YumaTrackRow(
                     .background(activeBgColor)
         }
 
-    val trailingSlotCount =
-        (if (onToggleLike != null) 1 else 0) +
-            (if (trailingContent != null) 1 else 0) +
-            (if (onMenuClick != null) 1 else 0)
+    val hasTrailing =
+        onToggleLike != null || trailingContent != null || onMenuClick != null
     val endPadding =
         when {
-            trailingSlotCount >= 2 -> 84.dp
-            trailingSlotCount == 1 -> 48.dp
-            else -> 12.dp
+            !hasTrailing -> 12.dp
+            style == YumaTrackRowStyle.Flat -> 14.dp
+            else -> 8.dp
         }
 
     Box(
@@ -279,7 +273,7 @@ fun YumaTrackRow(
                 isSelected = isSelected,
                 isActive = isActive,
                 isPlaying = isPlaying,
-                shape = RoundedCornerShape(TrackThumbnailCornerRadius),
+                shape = RoundedCornerShape(YumaThumbnailCornerRadius),
                 placeholderIconRes = if (showSongIconPlaceholder) R.drawable.music_note else null,
                 modifier = Modifier.size(TrackThumbnailSize),
             )
@@ -350,43 +344,40 @@ fun YumaTrackRow(
                     }
                 }
             }
-        }
 
-        if (trailingSlotCount > 0) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                modifier =
-                    Modifier
-                        .align(Alignment.CenterEnd)
-                        .padding(end = if (style == YumaTrackRowStyle.Flat) 14.dp else 6.dp),
-            ) {
-                if (onToggleLike != null) {
-                    Box(
-                        contentAlignment = Alignment.Center,
-                        modifier =
-                            Modifier
-                                .size(TrackMenuButtonSize)
-                                .yumaClickable(
-                                    pressedScale = actionPressedScale,
-                                    onClick = onToggleLike,
-                                )
-                                .clip(CircleShape),
-                    ) {
-                        Icon(
-                            painter = painterResource(if (isLiked) R.drawable.favorite else R.drawable.favorite_border),
-                            contentDescription = null,
-                            tint = if (isLiked) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.size(20.dp),
+            if (hasTrailing) {
+                Spacer(Modifier.width(8.dp))
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    if (onToggleLike != null) {
+                        Box(
+                            contentAlignment = Alignment.Center,
+                            modifier =
+                                Modifier
+                                    .size(TrackMenuButtonSize)
+                                    .yumaClickable(
+                                        pressedScale = actionPressedScale,
+                                        onClick = onToggleLike,
+                                    )
+                                    .clip(CircleShape),
+                        ) {
+                            Icon(
+                                painter = painterResource(if (isLiked) R.drawable.favorite else R.drawable.favorite_border),
+                                contentDescription = null,
+                                tint = if (isLiked) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.size(20.dp),
+                            )
+                        }
+                    }
+
+                    trailingContent?.invoke(this)
+
+                    if (onMenuClick != null) {
+                        YumaTrackMenuButton(
+                            onClick = onMenuClick,
                         )
                     }
-                }
-
-                trailingContent?.invoke(this)
-
-                if (onMenuClick != null) {
-                    YumaTrackMenuButton(
-                        onClick = onMenuClick,
-                    )
                 }
             }
         }
