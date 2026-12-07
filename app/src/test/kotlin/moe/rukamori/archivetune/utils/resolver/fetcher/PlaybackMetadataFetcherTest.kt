@@ -68,7 +68,8 @@ class PlaybackMetadataFetcherTest {
             assertEquals("video-token-$videoId", state.resolvePlayerPoToken(YouTubeClient.WEB_REMIX, videoId = videoId))
             assertEquals("video-token-$videoId", state.resolveGvsPoToken(YouTubeClient.WEB_REMIX, videoId))
         }
-        assertNull(currentAuth.resolveGvsPoToken(YouTubeClient.WEB_REMIX, "video-a"))
+        assertEquals("video-token-video-a", currentAuth.resolveGvsPoToken(YouTubeClient.WEB_REMIX, "video-a"))
+        assertEquals("video-token-video-b", currentAuth.resolveGvsPoToken(YouTubeClient.WEB_REMIX, "video-b"))
         coVerify(exactly = 1) { BotGuardTokenGenerator.mintToken("video-a", "visitor") }
         coVerify(exactly = 1) { BotGuardTokenGenerator.mintToken("video-b", "visitor") }
     }

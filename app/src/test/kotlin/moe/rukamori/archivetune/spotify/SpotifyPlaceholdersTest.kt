@@ -6,9 +6,10 @@ import io.mockk.mockk
 import io.mockk.mockkObject
 import io.mockk.unmockkAll
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
-import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
@@ -112,26 +113,28 @@ class SpotifyPlaceholdersTest {
         }
 
     @Test
-    fun aCallerWaitingOnALookupIsNotCancelledWithTheCallerThatStartedIt() =
+    fun cancellingTheInitiatingCallerDoesNotRestartTheSharedLookup() =
         runBlocking {
             val track = placeholder("cancelled-owner")
             SpotifyPlaceholders.register(listOf(track))
             val started = CompletableDeferred<Unit>()
-            var calls = 0
+            val finishSearch = CompletableDeferred<Unit>()
             coEvery { SpotifyPlaybackResolver.resolveToMetadata(any(), any(), any(), any()) } coAnswers {
-                if (++calls == 1) {
-                    started.complete(Unit)
-                    awaitCancellation()
-                }
-                matched("yt-after-retry")
+                started.complete(Unit)
+                finishSearch.await()
+                matched("yt-shared-search")
             }
 
             val owner = async { SpotifyPlaceholders.resolve(track.id, database) }
-            started.await()
-            val waiter = async { SpotifyPlaceholders.resolve(track.id, database) }
-            delay(50)
-            owner.cancel()
-
-            assertEquals("yt-after-retry", withTimeout(5_000) { waiter.await() }?.id)
+            try {
+                withTimeout(5_000) { started.await() }
+                val waiter = async(start = CoroutineStart.UNDISPATCHED) { SpotifyPlaceholders.resolve(track.id, database) }
+                owner.cancelAndJoin()
+                finishSearch.complete(Unit)
+                assertEquals("yt-shared-search", withTimeout(5_000) { waiter.await() }?.id)
+                coVerify(exactly = 1) { SpotifyPlaybackResolver.resolveToMetadata(any(), any(), any(), any()) }
+            } finally {
+                finishSearch.complete(Unit)
+            }
         }
 }
