@@ -117,12 +117,12 @@ fun ContentSettings(navController: NavController) {
                     title = { Text(stringResource(R.string.content_country)) },
                     icon = { Icon(painterResource(R.drawable.location_on), null) },
                     selectedValue = contentCountry,
-                    values = CountryCodeToName.keys.toList(),
+                    values = listOf(SYSTEM_DEFAULT) + CountryCodeToName.keys,
                     valueText = { region ->
-                        CountryCodeToName[region] ?: region
+                        if (region == SYSTEM_DEFAULT) stringResource(R.string.system_default) else CountryCodeToName[region] ?: region
                     },
                     onValueSelected = { country ->
-                        YouTube.locale = YouTube.locale.copy(gl = country)
+                        YouTube.locale = YouTube.locale.copy(gl = country.toYouTubeRequestCountry())
                         onContentCountryChange(country)
                     },
                 )

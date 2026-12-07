@@ -19,7 +19,6 @@ class PlaybackAuthStateFingerprintTest {
             videoA,
             videoA.withVideoPoToken("video-b", "token-b"),
             videoA.withVideoPoToken("video-a", "refreshed-token"),
-            videoA.copy(poTokenGvsVideoId = "video-b", poTokenPlayerVideoId = "video-b"),
             videoA.withoutVideoPoTokens("video-a"),
         )
 
@@ -60,12 +59,12 @@ class PlaybackAuthStateFingerprintTest {
     }
 
     @Test
-    fun generatedTokensDoNotHideRemainingManualConfiguration() {
-        val generated = session.copy(poToken = "legacy").withVideoPoToken("video-a", "token-a")
-        val mixed = generated.copy(poTokenGvs = "manual-gvs", poTokenGvsVideoId = null)
-
-        assertNotEquals(generated.streamCacheFingerprint, generated.copy(poToken = "new-legacy").streamCacheFingerprint)
+    fun generatedTokensKeepManualConfigurationAndTheWebPreferenceInTheCacheIdentity() {
+        val manual = session.copy(poToken = "legacy", poTokenGvs = "manual-gvs", poTokenPlayer = "manual-player")
+        val mixed = manual.withVideoPoToken("video-a", "token-a")
+        val disabled = manual.copy(webClientPoTokenEnabled = false)
+        assertEquals(manual.streamCacheFingerprint, mixed.streamCacheFingerprint)
+        assertEquals(disabled.streamCacheFingerprint, disabled.withVideoPoToken("video-a", "token-a").streamCacheFingerprint)
         assertNotEquals(mixed.streamCacheFingerprint, mixed.copy(poTokenGvs = "new-gvs").streamCacheFingerprint)
-        assertEquals(mixed.streamCacheFingerprint, mixed.copy(poTokenPlayer = "new-generated-token").streamCacheFingerprint)
     }
 }

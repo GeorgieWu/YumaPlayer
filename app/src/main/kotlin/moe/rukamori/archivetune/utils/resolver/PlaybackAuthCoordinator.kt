@@ -21,7 +21,7 @@ object PlaybackAuthCoordinator {
 
     internal suspend fun invalidateVideoPoTokens(videoId: String) {
         BotGuardTokenGenerator.invalidatePlayerToken(videoId)
-        YouTube.authState = YouTube.currentPlaybackAuthState().withoutVideoPoTokens(videoId)
+        YouTube.updatePlaybackAuthState { it.withoutVideoPoTokens(videoId) }
     }
 
     suspend fun recoverFromBadStreamPlayerResponse(videoId: String) {
@@ -81,7 +81,7 @@ object PlaybackAuthCoordinator {
         if (authState.hasLoginCookie) {
             val activeChannel =
                 YouTube
-                    .accountChannels()
+                    .accountChannels(authState)
                     .onFailure {
                         Timber.tag(logTag).w(it, "Failed to refresh playback account channel for $videoId")
                         reportException(it)
@@ -132,8 +132,7 @@ object PlaybackAuthCoordinator {
             hasGvsPoToken
 
     internal fun hasCompleteWebPlaybackPoToken(authState: PlaybackAuthState, videoId: String? = null): Boolean =
-        authState.webClientPoTokenEnabled &&
-            !authState.resolvePlayerPoToken(WEB_REMIX, videoId = videoId).isNullOrBlank() &&
+        !authState.resolvePlayerPoToken(WEB_REMIX, videoId = videoId).isNullOrBlank() &&
             !authState.resolveGvsPoToken(WEB_REMIX, videoId).isNullOrBlank()
 
     fun shouldSkipCipheredWebPlaybackCandidate(

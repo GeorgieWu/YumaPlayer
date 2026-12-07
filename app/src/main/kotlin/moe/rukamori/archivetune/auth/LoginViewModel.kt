@@ -57,8 +57,6 @@ class LoginViewModel
     @Inject
     constructor(
         private val completeYouTubeLogin: CompleteYouTubeLoginUseCase,
-        private val updateYouTubeLoginContext: UpdateYouTubeLoginContextUseCase,
-        private val saveYouTubePoToken: SaveYouTubePoTokenUseCase,
     ) : ViewModel() {
         private val _screenState = MutableStateFlow<LoginScreenState>(LoginScreenState.Empty)
         val screenState: StateFlow<LoginScreenState> = _screenState.asStateFlow()
@@ -68,6 +66,7 @@ class LoginViewModel
 
         private var latestVisitorData: String? = null
         private var latestDataSyncId: String? = null
+        private var latestPoToken: String? = null
         private var loginJob: Job? = null
         private var activeCookie: String? = null
         private var completedCookie: String? = null
@@ -76,7 +75,6 @@ class LoginViewModel
             viewModelScope.launch {
                 val normalized = visitorData.normalizeAuthValue() ?: return@launch
                 latestVisitorData = normalized
-                updateYouTubeLoginContext(visitorData = normalized)
             }
         }
 
@@ -88,7 +86,6 @@ class LoginViewModel
                 if (currentState is LoginScreenState.Success && currentState.account.dataSyncId != normalized) return@launch
 
                 latestDataSyncId = normalized
-                launch { updateYouTubeLoginContext(dataSyncId = normalized) }
                 if (currentState is LoginScreenState.Error && currentState.error == LoginError.MissingDataSyncId) {
                     beginLogin(activeCookie)
                 }
@@ -98,7 +95,7 @@ class LoginViewModel
         fun onPoTokenExtracted(poToken: String?) {
             val normalized = poToken.normalizeAuthValue() ?: return
             viewModelScope.launch {
-                saveYouTubePoToken(normalized)
+                latestPoToken = normalized
             }
         }
 
@@ -123,6 +120,7 @@ class LoginViewModel
                         cookie = normalizedCookie,
                         visitorData = latestVisitorData,
                         dataSyncId = candidate,
+                        poToken = latestPoToken,
                     )
                     // A page probe can finish while the network lookup is still in flight.
                     val lateCandidate = latestDataSyncId
@@ -133,6 +131,7 @@ class LoginViewModel
                             cookie = normalizedCookie,
                             visitorData = latestVisitorData,
                             dataSyncId = lateCandidate,
+                            poToken = latestPoToken,
                         )
                     }
                     result.onSuccess { session ->

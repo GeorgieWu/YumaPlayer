@@ -210,8 +210,10 @@ class InnerTube {
         authState: PlaybackAuthState = currentAuthState(),
     ) = account.accountMenu(client, authState, locale)
 
-    suspend fun accountChannels(client: YouTubeClient) =
-        account.accountChannels(client, currentAuthState(), locale)
+    suspend fun accountChannels(
+        client: YouTubeClient,
+        authState: PlaybackAuthState = currentAuthState(),
+    ) = account.accountChannels(client, authState, locale)
 
     // Library
     suspend fun likeVideo(client: YouTubeClient, videoId: String) =

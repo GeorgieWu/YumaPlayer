@@ -196,7 +196,10 @@ object YouTube : YouTubeSearchFacade by SearchClient, YouTubePlayerFacade by Pla
     suspend fun accountInfo(authState: PlaybackAuthState): Result<AccountInfo> =
         AuthSessionStore.accountInfo(authState)
     suspend fun accountChannels(): Result<List<AccountChannel>> = AuthSessionStore.accountChannels()
-    suspend fun accountDataSyncId(): Result<String> = AuthSessionStore.accountDataSyncId()
+    suspend fun accountChannels(authState: PlaybackAuthState): Result<List<AccountChannel>> = AuthSessionStore.accountChannels(authState)
+    suspend fun accountDataSyncId(authState: PlaybackAuthState = currentPlaybackAuthState()): Result<String> = AuthSessionStore.accountDataSyncId(authState)
+
+    fun updatePlaybackAuthState(transform: (PlaybackAuthState) -> PlaybackAuthState) = AuthSessionStore.updateAuthState(transform)
 
     typealias SearchFilter = moe.rukamori.archivetune.innertube.SearchFilter
     typealias LibraryFilter = moe.rukamori.archivetune.innertube.LibraryFilter

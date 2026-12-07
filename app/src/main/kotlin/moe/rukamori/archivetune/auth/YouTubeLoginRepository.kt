@@ -11,13 +11,13 @@ import androidx.datastore.preferences.core.edit
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
 import moe.rukamori.archivetune.constants.AccountChannelHandleKey
 import moe.rukamori.archivetune.constants.AccountEmailKey
 import moe.rukamori.archivetune.constants.AccountNameKey
 import moe.rukamori.archivetune.constants.DataSyncIdKey
 import moe.rukamori.archivetune.constants.InnerTubeCookieKey
+import moe.rukamori.archivetune.constants.PoTokenKey
 import moe.rukamori.archivetune.constants.SavedAccountsKey
 import moe.rukamori.archivetune.constants.SelectedYtmPlaylistsKey
 import moe.rukamori.archivetune.constants.VisitorDataKey
@@ -30,7 +30,6 @@ import moe.rukamori.archivetune.utils.SavedAccount
 import moe.rukamori.archivetune.utils.dataStore
 import moe.rukamori.archivetune.utils.decodeSavedAccounts
 import moe.rukamori.archivetune.utils.encodeSavedAccounts
-import moe.rukamori.archivetune.utils.putLegacyPoToken
 import moe.rukamori.archivetune.utils.toPlaybackAuthState
 import moe.rukamori.archivetune.utils.YouTubeLoginDiagnostics
 import javax.inject.Inject
@@ -55,6 +54,7 @@ class YouTubeLoginRepository
             cookie: String,
             visitorData: String?,
             dataSyncId: String?,
+            poToken: String? = null,
         ): Result<YouTubeLoginSession> =
             withContext(Dispatchers.IO) {
                 var stage = "cookie_validation"
@@ -67,25 +67,25 @@ class YouTubeLoginRepository
                             cookie = normalizedCookie,
                             visitorData = visitorData,
                             dataSyncId = dataSyncId,
+                            poToken = poToken,
                         ).normalized()
-                    YouTube.authState = initialAuthState
 
                     stage = "datasync_lookup"
-                    val resolvedDataSyncId = resolveRequiredDataSyncId(initialAuthState.dataSyncId)
+                    val resolvedDataSyncId = resolveRequiredDataSyncId(initialAuthState)
                     val resolvedAuthState = initialAuthState.copy(dataSyncId = resolvedDataSyncId).normalized()
-                    YouTube.authState = resolvedAuthState
 
                     // Use a request-local snapshot so a late page callback cannot alter this request.
                     stage = "account_verify"
                     val accountInfo = YouTube.accountInfo(resolvedAuthState).getOrThrow()
                     stage = "persist_session"
-                    persistLoginSession(
+                    val committedAuthState = persistLoginSession(
                         authState = resolvedAuthState,
                         accountInfo = accountInfo,
                     )
+                    YouTube.authState = committedAuthState
 
                     YouTubeLoginSession(
-                        authState = resolvedAuthState,
+                        authState = committedAuthState,
                         accountName = accountInfo.name,
                         accountEmail = accountInfo.email.orEmpty(),
                         accountChannelHandle = accountInfo.channelHandle.orEmpty(),
@@ -104,13 +104,9 @@ class YouTubeLoginRepository
                             visitorData = account.visitorData,
                             dataSyncId = account.dataSyncId,
                         ).normalized()
-                    YouTube.authState = initialAuthState
+                    val resolvedDataSyncId = resolveRequiredDataSyncId(initialAuthState)
 
-                    val resolvedDataSyncId = resolveRequiredDataSyncId(initialAuthState.dataSyncId)
-                    val resolvedAuthState = initialAuthState.copy(dataSyncId = resolvedDataSyncId).normalized()
-                    YouTube.authState = resolvedAuthState
-
-                    context.dataStore.edit { preferences ->
+                    val committedAuthState = context.dataStore.edit { preferences ->
                         preferences[InnerTubeCookieKey] = account.innerTubeCookie
                         account.visitorData
                             .normalizeAuthValue()
@@ -135,60 +131,32 @@ class YouTubeLoginRepository
                         if (repairedAccounts != savedAccounts) {
                             preferences[SavedAccountsKey] = encodeSavedAccounts(repairedAccounts)
                         }
-                    }
-
-                    context.dataStore.data
-                        .first()
-                        .toPlaybackAuthState()
+                    }.toPlaybackAuthState()
+                    YouTube.authState = committedAuthState
+                    committedAuthState
                 }
             }
-
-        suspend fun saveLoginContext(
-            visitorData: String? = null,
-            dataSyncId: String? = null,
-        ) {
-            withContext(Dispatchers.IO) {
-                val normalizedVisitorData = visitorData.normalizeAuthValue()
-                val normalizedDataSyncId = dataSyncId.normalizeDataSyncId()
-                if (normalizedVisitorData == null && normalizedDataSyncId == null) return@withContext
-
-                context.dataStore.edit { preferences ->
-                    normalizedVisitorData?.let { preferences[VisitorDataKey] = it }
-                    normalizedDataSyncId?.let { preferences[DataSyncIdKey] = it }
-                }
-
-                normalizedVisitorData?.let { YouTube.visitorData = it }
-                normalizedDataSyncId?.let { YouTube.dataSyncId = it }
-            }
-        }
-
-        suspend fun savePoToken(value: String?) {
-            withContext(Dispatchers.IO) {
-                context.dataStore.edit { preferences ->
-                    preferences.putLegacyPoToken(value)
-                }
-            }
-        }
 
         private suspend fun persistLoginSession(
             authState: PlaybackAuthState,
             accountInfo: AccountInfo,
-        ) {
+        ): PlaybackAuthState {
             val dataSyncId = authState.dataSyncId ?: throw MissingYouTubeDataSyncIdException()
-            context.dataStore.edit { preferences ->
+            return context.dataStore.edit { preferences ->
                 preferences[InnerTubeCookieKey] = authState.cookie.orEmpty()
                 authState.visitorData
                     ?.let { preferences[VisitorDataKey] = it }
                     ?: preferences.remove(VisitorDataKey)
                 preferences[DataSyncIdKey] = dataSyncId
+                authState.poToken?.let { preferences[PoTokenKey] = it }
                 preferences[AccountNameKey] = accountInfo.name
                 preferences[AccountEmailKey] = accountInfo.email.orEmpty()
                 preferences[AccountChannelHandleKey] = accountInfo.channelHandle.orEmpty()
-            }
+            }.toPlaybackAuthState()
         }
 
-        private suspend fun resolveRequiredDataSyncId(candidate: String?): String {
-            val result = YouTube.accountDataSyncId()
+        private suspend fun resolveRequiredDataSyncId(authState: PlaybackAuthState): String {
+            val result = YouTube.accountDataSyncId(authState)
             val failure = result.exceptionOrNull()
             if (failure is CancellationException) throw failure
             val networkDataSyncId =
@@ -197,7 +165,7 @@ class YouTubeLoginRepository
                     .normalizeDataSyncId()
 
             return networkDataSyncId
-                ?: candidate.normalizeDataSyncId()
+                ?: authState.dataSyncId
                 ?: throw MissingYouTubeDataSyncIdException(failure)
         }
     }
@@ -211,11 +179,13 @@ class CompleteYouTubeLoginUseCase
             cookie: String,
             visitorData: String?,
             dataSyncId: String?,
+            poToken: String?,
         ): Result<YouTubeLoginSession> =
             repository.completeLogin(
                 cookie = cookie,
                 visitorData = visitorData,
                 dataSyncId = dataSyncId,
+                poToken = poToken,
             )
     }
 
@@ -225,32 +195,6 @@ class SwitchSavedYouTubeAccountUseCase
         private val repository: YouTubeLoginRepository,
     ) {
         suspend operator fun invoke(account: SavedAccount): Result<PlaybackAuthState> = repository.switchSavedAccount(account)
-    }
-
-class UpdateYouTubeLoginContextUseCase
-    @Inject
-    constructor(
-        private val repository: YouTubeLoginRepository,
-    ) {
-        suspend operator fun invoke(
-            visitorData: String? = null,
-            dataSyncId: String? = null,
-        ) {
-            repository.saveLoginContext(
-                visitorData = visitorData,
-                dataSyncId = dataSyncId,
-            )
-        }
-    }
-
-class SaveYouTubePoTokenUseCase
-    @Inject
-    constructor(
-        private val repository: YouTubeLoginRepository,
-    ) {
-        suspend operator fun invoke(value: String?) {
-            repository.savePoToken(value)
-        }
     }
 
 private suspend inline fun <T> runCatchingPreservingCancellation(crossinline block: suspend () -> T): Result<T> =

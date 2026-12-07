@@ -96,7 +96,7 @@ object PlaybackClientSelector {
             PlaybackAuthCoordinator.shouldPreferWebRemixForLoggedInPlayback(
                 preferredStreamClient = preferredStreamClient,
                 isLoggedIn = authState.hasPlaybackLoginContext,
-                webClientPoTokenEnabled = authState.webClientPoTokenEnabled,
+                webClientPoTokenEnabled = authState.isWebPoTokenEnabledFor(videoId),
                 hasPlayerPoToken = !authState.resolvePlayerPoToken(WEB_REMIX, videoId = videoId).isNullOrBlank(),
                 hasGvsPoToken = !authState.resolveGvsPoToken(WEB_REMIX, videoId).isNullOrBlank(),
             )

@@ -54,7 +54,8 @@ internal fun App.initializeDeferredAsync() {
             deviceGraphicsClassifier.applyDefaultPresetIfFirstRun()
             val prefs = dataStore.data.first()
 
-            YouTube.locale = YouTube.locale.copy(gl = prefs[ContentCountryKey] ?: YouTubeLocale.DEFAULT_COUNTRY)
+            val contentCountry = prefs[ContentCountryKey] ?: YouTubeLocale.DEFAULT_COUNTRY
+            YouTube.locale = YouTube.locale.copy(gl = contentCountry.toYouTubeRequestCountry())
             prefs[ContentLanguageKey]?.takeIf { it != SYSTEM_DEFAULT }?.let { lang ->
                 YouTube.locale = YouTube.locale.copy(hl = lang)
             }
@@ -158,9 +159,9 @@ internal fun App.initializeDeferredAsync() {
             .map { it.toPlaybackAuthState() }
             .distinctUntilChanged()
             .collect { authState ->
-                val previousFingerprint = YouTube.currentPlaybackAuthState().fingerprint
-                YouTube.authState = authState
-                if (previousFingerprint != authState.fingerprint) {
+                val previousFingerprint = YouTube.currentPlaybackAuthState().streamCacheFingerprint
+                if (previousFingerprint != authState.streamCacheFingerprint) {
+                    YouTube.authState = authState
                     YTPlayerUtils.clearPlaybackAuthCaches()
                     val newSessionId = authState.sessionId
                     if (!newSessionId.isNullOrBlank()) {

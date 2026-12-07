@@ -11,13 +11,11 @@ import java.net.UnknownHostException
 
 internal fun PlaybackAuthState.resolveExtractorPoToken(videoId: String): String? =
     resolveExtractorGvsToken(videoId)
-        ?: poTokenPlayer.takeIf { poTokenPlayerVideoId == null || poTokenPlayerVideoId == videoId }
-            .normalizeExtractorRequestValue()
+        ?: poTokenPlayer.normalizeExtractorRequestValue()
 
 internal fun PlaybackAuthState.resolveExtractorGvsToken(videoId: String): String? =
     resolveGvsPoToken(videoId = videoId).normalizeExtractorRequestValue()
-        ?: poTokenGvs.takeIf { poTokenGvsVideoId == null || poTokenGvsVideoId == videoId }
-            .normalizeExtractorRequestValue()
+        ?: poTokenGvs.normalizeExtractorRequestValue()
         ?: poToken.normalizeExtractorRequestValue()
 
 internal fun PlaybackAuthState.resolveExtractorCookies(): String? = cookie.normalizeExtractorRequestValue()
