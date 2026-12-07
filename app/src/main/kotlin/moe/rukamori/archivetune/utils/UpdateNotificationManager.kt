@@ -128,7 +128,7 @@ object UpdateNotificationManager {
                             } ?: defaultUpdateChannel
                         }.first()
 
-                val updateChannel = if (BuildConfig.FORK_UPDATES) UpdateChannel.STABLE else savedUpdateChannel
+                val updateChannel = Updater.effectiveUpdateChannel(savedUpdateChannel)
                 if (updateChannel == UpdateChannel.NIGHTLY) return@launch
 
                 val lastCheck = dataStore.data.map { it[LastUpdateCheckKey] ?: 0L }.first()
@@ -195,11 +195,7 @@ object UpdateNotificationManager {
                 PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
             )
 
-        val downloadUrl =
-            when (updateChannel) {
-                UpdateChannel.DAILY_NIGHTLY -> Updater.getLatestCanaryDownloadUrl()
-                else -> Updater.getLatestDownloadUrl()
-            }
+        val downloadUrl = Updater.getUpdateDownloadUrl(updateChannel).ifBlank { Updater.getUpdateReleasePageUrl(updateChannel) }
         val downloadIntent = Intent(Intent.ACTION_VIEW, Uri.parse(downloadUrl))
         val downloadPendingIntent =
             PendingIntent.getActivity(

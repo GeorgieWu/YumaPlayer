@@ -1,8 +1,15 @@
+/*
+ * YumaPlayer (2026) | Original work by MuwMix / GPL-3.0 License
+ */
+
 package moe.rukamori.archivetune
 
+import android.app.UiModeManager
 import android.content.Intent
 import android.net.Uri
+import android.os.Build
 import androidx.activity.ComponentActivity
+import androidx.appcompat.app.AppCompatDelegate
 import androidx.compose.foundation.background
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Box
@@ -176,6 +183,27 @@ fun YumaApp(
         }
     }
 
+    LaunchedEffect(isReady, darkTheme) {
+        if (!isReady) return@LaunchedEffect
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            activity.getSystemService(UiModeManager::class.java)?.setApplicationNightMode(
+                when (darkTheme) {
+                    DarkMode.ON -> UiModeManager.MODE_NIGHT_YES
+                    DarkMode.OFF -> UiModeManager.MODE_NIGHT_NO
+                    DarkMode.AUTO -> UiModeManager.MODE_NIGHT_AUTO
+                },
+            )
+        } else {
+            AppCompatDelegate.setDefaultNightMode(
+                when (darkTheme) {
+                    DarkMode.ON -> AppCompatDelegate.MODE_NIGHT_YES
+                    DarkMode.OFF -> AppCompatDelegate.MODE_NIGHT_NO
+                    DarkMode.AUTO -> AppCompatDelegate.MODE_NIGHT_FOLLOW_SYSTEM
+                },
+            )
+        }
+    }
+
     ArchiveTuneTheme(
         darkTheme = useDarkTheme,
         pureBlack = pureBlack,
@@ -185,6 +213,10 @@ fun YumaApp(
         fontPreference = fontPreference,
         customFontUri = customFontUri,
     ) {
+        LaunchedEffect(useDarkTheme) {
+            systemBarController.setSystemBarAppearance(useDarkTheme)
+        }
+
         if (isOnboardingCompleted == null || !isReady) {
             Box(
                 modifier =

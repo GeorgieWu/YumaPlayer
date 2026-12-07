@@ -54,7 +54,9 @@ class StreamErrorRouterPoTokenTest {
         StreamUrlCache.clearPlaybackAuthCaches()
         mockkObject(YouTube, BotGuardTokenGenerator)
         every { YouTube.currentPlaybackAuthState() } answers { auth }
-        every { YouTube.authState = any() } answers { auth = firstArg() }
+        every { YouTube.updatePlaybackAuthState(any()) } answers {
+            auth = firstArg<(PlaybackAuthState) -> PlaybackAuthState>()(auth)
+        }
         every { actions.currentMediaItem } answers { current }
         every { actions.registerRetryAttempt("video-a") } returns true
         every { actions.prepare() } answers { events += "prepare" }
@@ -149,7 +151,7 @@ class StreamErrorRouterPoTokenTest {
         assertFalse(router.retryPlaybackAfterStreamFailure("video-a", false, response(403)))
 
         assertTrue(events.isEmpty())
-        assertEquals("old-token", auth.poTokenPlayer)
+        assertEquals("old-token", auth.resolveGvsPoToken(videoId = "video-a"))
         coVerify(exactly = 0) { BotGuardTokenGenerator.invalidatePlayerToken(any()) }
     }
 
@@ -168,7 +170,7 @@ class StreamErrorRouterPoTokenTest {
         router.retryPlaybackAfterStreamFailure("video-a", false, response(403, "audio.example.com"))
 
         assertEquals(listOf("prepare", "prepare"), events)
-        assertEquals("old-token", auth.poTokenPlayer)
+        assertEquals("old-token", auth.resolveGvsPoToken(videoId = "video-a"))
         coVerify(exactly = 0) { BotGuardTokenGenerator.invalidatePlayerToken(any()) }
     }
 

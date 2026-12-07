@@ -45,9 +45,20 @@ class UpdateRepositoryImplTest {
 
     @Test
     fun `saved canary channels also refresh the selected release`() = runTest {
+        every { Updater.effectiveUpdateChannel(UpdateChannel.DAILY_NIGHTLY) } returns UpdateChannel.DAILY_NIGHTLY
         coEvery { Updater.getLatestCanaryReleaseInfo(forceRefresh = true) } returns Result.success(release)
         val update = UpdateRepositoryImpl().forceCheckForUpdates(UpdateChannel.DAILY_NIGHTLY).first()
         assertEquals(downloadUrl, update?.updateUrl)
         coVerify(exactly = 1) { Updater.getLatestCanaryReleaseInfo(forceRefresh = true) }
+    }
+
+    @Test
+    fun `saved canary selection still refreshes the single fork feed`() = runTest {
+        every { Updater.effectiveUpdateChannel(UpdateChannel.DAILY_NIGHTLY) } returns UpdateSource(true).effectiveChannel(UpdateChannel.DAILY_NIGHTLY)
+        coEvery { Updater.getLatestReleaseInfo(forceRefresh = true) } returns Result.success(release)
+        val update = UpdateRepositoryImpl().forceCheckForUpdates(UpdateChannel.DAILY_NIGHTLY).first()
+        assertEquals(downloadUrl, update?.updateUrl)
+        coVerify(exactly = 1) { Updater.getLatestReleaseInfo(forceRefresh = true) }
+        coVerify(exactly = 0) { Updater.getLatestCanaryReleaseInfo(any()) }
     }
 }

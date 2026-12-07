@@ -189,18 +189,10 @@ internal fun DownloadSections(
                 entries.forEachIndexed { entryIndex, entry ->
                     val isExpanded = entry.id in expandedItemIds
                     val hasChildren = isExpanded && entry.children.isNotEmpty()
-                    val entryShape =
-                        if (hasChildren) {
-                            segmentedSettingsItemShape(0, 1 + entry.children.size)
-                        } else {
-                            segmentedSettingsItemShape(entryIndex, entries.size)
-                        }
-                    val entryPosition =
-                        if (hasChildren) {
-                            yumaSegmentPosition(0, 1 + entry.children.size)
-                        } else {
-                            yumaSegmentPosition(entryIndex, entries.size)
-                        }
+                    val groupCount = if (hasChildren) 1 + entry.children.size else entries.size
+                    val parentIndex = if (hasChildren) 0 else entryIndex
+                    val entryShape = segmentedSettingsItemShape(parentIndex, groupCount)
+                    val entryPosition = yumaSegmentPosition(parentIndex, groupCount)
 
                     item(
                         key = entry.id,
@@ -229,18 +221,16 @@ internal fun DownloadSections(
                     }
 
                     if (hasChildren) {
-                        val childCount = 1 + entry.children.size
+                        val expandedCount = 1 + entry.children.size
                         entry.children.forEachIndexed { childIndex, child ->
-                            val childShape = segmentedSettingsItemShape(1 + childIndex, childCount)
-                            val childPosition = yumaSegmentPosition(1 + childIndex, childCount)
                             item(
                                 key = "${entry.id}_child_${child.id}",
                                 contentType = CONTENT_TYPE_CHILD_ENTRY,
                             ) {
                                 DownloadChildEntryRow(
                                     child = child,
-                                    shape = childShape,
-                                    position = childPosition,
+                                    segmentIndex = 1 + childIndex,
+                                    segmentCount = expandedCount,
                                     onOpen = { onOpenEntry(child) },
                                     onRemove = { onRequestRemoveEntry(child) },
                                     modifier = Modifier.fillMaxWidth().widthIn(max = 840.dp).animateItem(),

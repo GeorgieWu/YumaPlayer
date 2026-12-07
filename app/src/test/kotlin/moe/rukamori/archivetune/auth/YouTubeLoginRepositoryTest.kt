@@ -41,18 +41,21 @@ class YouTubeLoginRepositoryTest {
 
     @Test
     fun verifiesWithFullResolvedSnapshotAndPropagatesAccountFailure() = runTest {
+        val lookupState = slot<PlaybackAuthState>()
         val verifiedState = slot<PlaybackAuthState>()
         val failure = IllegalStateException("Test account verification failure")
-        coEvery { YouTube.accountDataSyncId() } returns Result.success("test-channel||test-user")
+        coEvery { YouTube.accountDataSyncId(capture(lookupState)) } returns Result.success("test-channel||test-user")
         coEvery { YouTube.accountInfo(capture(verifiedState)) } returns Result.failure(failure)
 
         val result = repository.completeLogin("SAPISID=test-cookie", "test-visitor", null)
 
         assertSame(failure, result.exceptionOrNull())
+        assertEquals(PlaybackAuthState(cookie = "SAPISID=test-cookie", visitorData = "test-visitor"), lookupState.captured)
         assertEquals("SAPISID=test-cookie", verifiedState.captured.cookie)
         assertEquals("test-visitor", verifiedState.captured.visitorData)
         assertEquals("test-channel||test-user", verifiedState.captured.dataSyncId)
         coVerify(exactly = 1) { YouTube.accountInfo(any()) }
+        verify(exactly = 0) { YouTube.authState = any() }
         verify(exactly = 1) { YouTubeLoginDiagnostics.failure("account_verify", failure) }
         verify(exactly = 1) { YouTubeLoginDiagnostics.failure(any(), any()) }
     }
@@ -60,7 +63,7 @@ class YouTubeLoginRepositoryTest {
     @Test
     fun normalizesTheResolvedNetworkIdBeforeVerification() = runTest {
         val verifiedState = slot<PlaybackAuthState>()
-        coEvery { YouTube.accountDataSyncId() } returns Result.success("test-user%7C%7C")
+        coEvery { YouTube.accountDataSyncId(any()) } returns Result.success("test-user%7C%7C")
         coEvery { YouTube.accountInfo(capture(verifiedState)) } returns Result.failure(IllegalStateException("Test verification failure"))
 
         repository.completeLogin("SAPISID=test-cookie", "test-visitor", "old-page-id")
@@ -72,7 +75,7 @@ class YouTubeLoginRepositoryTest {
 
     @Test
     fun missingIdStillPreventsLoginAndDoesNotRunAccountVerification() = runTest {
-        coEvery { YouTube.accountDataSyncId() } returns Result.failure(IllegalStateException("Test missing context"))
+        coEvery { YouTube.accountDataSyncId(any()) } returns Result.failure(IllegalStateException("Test missing context"))
         val result = repository.completeLogin("SAPISID=test-cookie", null, null)
         assertTrue(result.exceptionOrNull() is MissingYouTubeDataSyncIdException)
         coVerify(exactly = 0) { YouTube.accountInfo(any()) }
@@ -82,7 +85,7 @@ class YouTubeLoginRepositoryTest {
     @Test
     fun cancelledLookupPropagatesWithoutVerificationOrFailureLog() = runTest {
         val cancellation = CancellationException("Test cancellation")
-        coEvery { YouTube.accountDataSyncId() } returns Result.failure(cancellation)
+        coEvery { YouTube.accountDataSyncId(any()) } returns Result.failure(cancellation)
 
         try {
             repository.completeLogin("SAPISID=test-cookie", null, null)

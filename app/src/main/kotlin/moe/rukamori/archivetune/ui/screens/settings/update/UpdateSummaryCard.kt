@@ -28,13 +28,13 @@ import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
 import coil3.request.crossfade
 import moe.rukamori.archivetune.R
-import moe.rukamori.archivetune.BuildConfig
 import moe.rukamori.archivetune.constants.UpdateChannel
 import moe.rukamori.archivetune.ui.settings.SettingsAnimations
 import moe.rukamori.archivetune.ui.settings.SettingsDimensions
 import moe.rukamori.archivetune.ui.theme.LocalYumaColors
 import moe.rukamori.archivetune.ui.theme.yumaClickable
 import moe.rukamori.archivetune.ui.theme.yumaGlassCard
+import moe.rukamori.archivetune.utils.Updater
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -104,7 +104,7 @@ internal fun UpdateSummaryCard(
                 horizontalArrangement = Arrangement.spacedBy(SettingsDimensions.SegmentedItemGap),
                 verticalArrangement = Arrangement.spacedBy(SettingsDimensions.SegmentedItemGap),
             ) {
-                if (!BuildConfig.FORK_UPDATES) {
+                if (Updater.hasSelectableChannels) {
                     StatusBadgeChip(text = channelLabel, iconRes = R.drawable.tune, containerColor = MaterialTheme.colorScheme.secondaryContainer, contentColor = MaterialTheme.colorScheme.onSecondaryContainer)
                 }
                 StatusBadgeChip(

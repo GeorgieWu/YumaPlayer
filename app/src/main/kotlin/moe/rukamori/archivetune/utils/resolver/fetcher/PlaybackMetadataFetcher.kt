@@ -169,13 +169,8 @@ internal object PlaybackMetadataFetcher {
         } ?: return authState
 
         val updatedAuthState = authState.withVideoPoToken(videoId, tokenResult.playerToken)
-        val currentAuthState = YouTube.currentPlaybackAuthState()
-        if (
-            currentAuthState.cookie == authState.cookie &&
-            currentAuthState.visitorData == authState.visitorData &&
-            currentAuthState.dataSyncId == authState.dataSyncId
-        ) {
-            YouTube.authState = currentAuthState.withVideoPoToken(videoId, tokenResult.playerToken)
+        YouTube.updatePlaybackAuthState { current ->
+            if (current.isSameSession(authState)) current.withVideoPoToken(videoId, tokenResult.playerToken) else current
         }
         return updatedAuthState
     }

@@ -21,6 +21,7 @@ import moe.rukamori.archivetune.constants.GitHubReleasesEtagKey
 import moe.rukamori.archivetune.constants.GitHubReleasesFingerprintKey
 import moe.rukamori.archivetune.constants.GitHubReleasesJsonKey
 import moe.rukamori.archivetune.constants.GitHubReleasesLastCheckedAtKey
+import moe.rukamori.archivetune.constants.UpdateChannel
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -75,6 +76,22 @@ object Updater {
     fun getReleasePageUrl(isCanary: Boolean = false): String = source.releasePageUrl(isCanary)
 
     fun getUpdateRepository(): String = source.repository()
+
+    internal val hasSelectableChannels: Boolean get() = !source.isFork
+
+    internal fun effectiveUpdateChannel(savedChannel: UpdateChannel): UpdateChannel =
+        source.effectiveChannel(savedChannel)
+
+    internal fun changelogReleases(channel: UpdateChannel, releases: List<ReleaseInfo>): List<ReleaseInfo> =
+        source.changelogReleases(channel, releases)
+
+    internal fun isAutoInstallReleaseReady(latestVersion: String?): Boolean = source.isAutoInstallReleaseReady(latestVersion)
+
+    internal fun getUpdateDownloadUrl(channel: UpdateChannel): String =
+        if (effectiveUpdateChannel(channel) == UpdateChannel.DAILY_NIGHTLY) getLatestCanaryDownloadUrl() else getLatestDownloadUrl()
+
+    internal fun getUpdateReleasePageUrl(channel: UpdateChannel): String =
+        getReleasePageUrl(isCanary = effectiveUpdateChannel(channel) == UpdateChannel.DAILY_NIGHTLY)
 
     private val isUpdaterDistribution: Boolean
         get() =

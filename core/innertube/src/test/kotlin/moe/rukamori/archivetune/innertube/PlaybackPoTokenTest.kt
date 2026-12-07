@@ -52,25 +52,28 @@ class PlaybackPoTokenTest {
 
     @Test
     fun legacyTokenRemainsAvailableWhenGeneratedTokenBelongsToAnotherVideo() {
-        val withLegacy = auth.copy(poToken = "manual-legacy")
+        val withLegacy = auth.copy(poToken = "manual-legacy", webClientPoTokenEnabled = true)
         assertEquals("manual-legacy", withLegacy.resolvePlayerPoToken(web, videoId = "video-b"))
         assertEquals("manual-legacy", withLegacy.resolveGvsPoToken(web, "video-b"))
     }
 
     @Test
     fun invalidatingAVideoKeepsLoginSessionAndOtherVideoTokens() {
-        val loggedIn = auth.copy(cookie = "SAPISID=test", dataSyncId = "account", poToken = "manual")
-        val cleared = loggedIn.withoutVideoPoTokens("video-a")
-        assertEquals(
-            PlaybackAuthState(
-                cookie = "SAPISID=test",
-                visitorData = "visitor",
-                dataSyncId = "account",
-                poToken = "manual",
-                webClientPoTokenEnabled = true,
-            ),
-            cleared,
+        val loggedIn = PlaybackAuthState(
+            cookie = "SAPISID=test",
+            visitorData = "visitor",
+            dataSyncId = "account",
+            poTokenGvs = "manual-gvs",
+            poTokenPlayer = "manual-player",
+            webClientPoTokenEnabled = true,
         )
-        assertEquals(loggedIn, loggedIn.withoutVideoPoTokens("video-b"))
+        val videoB = loggedIn.withVideoPoToken("video-b", "token-b")
+        val both = videoB.withVideoPoToken("video-a", "token-a")
+        val cleared = both.withoutVideoPoTokens("video-a")
+        assertEquals(videoB, cleared)
+        assertEquals("manual-gvs", cleared.resolveGvsPoToken(web, "video-a"))
+        assertEquals("manual-player", cleared.resolvePlayerPoToken(web, videoId = "video-a"))
+        assertEquals("token-b", cleared.resolveGvsPoToken(web, "video-b"))
+        assertEquals("manual-gvs", both.copy(dataSyncId = "other-account").resolveGvsPoToken(web, "video-a"))
     }
 }

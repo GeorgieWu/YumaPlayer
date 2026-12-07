@@ -155,7 +155,7 @@ object PlaybackFormatSelector {
         val hasGvsPoToken = !authState.resolveGvsPoToken(client, videoId).isNullOrBlank()
         if (
             !PlaybackAuthCoordinator.shouldSkipCipheredWebPlaybackCandidate(
-                webClientPoTokenEnabled = authState.webClientPoTokenEnabled,
+                webClientPoTokenEnabled = authState.isWebPoTokenEnabledFor(videoId),
                 isWebClient = isWebClient,
                 isCiphered = isCiphered,
                 hasGvsPoToken = hasGvsPoToken,

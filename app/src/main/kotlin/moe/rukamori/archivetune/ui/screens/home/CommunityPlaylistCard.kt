@@ -51,7 +51,7 @@ import androidx.compose.ui.unit.dp
 import moe.rukamori.archivetune.R
 import moe.rukamori.archivetune.constants.ListItemHeight
 import moe.rukamori.archivetune.constants.ListThumbnailSize
-import moe.rukamori.archivetune.constants.ThumbnailCornerRadius
+import moe.rukamori.archivetune.constants.YumaThumbnailCornerRadius
 import moe.rukamori.archivetune.extensions.togglePlayPause
 import moe.rukamori.archivetune.innertube.models.SongItem
 import moe.rukamori.archivetune.innertube.models.WatchEndpoint
@@ -133,9 +133,9 @@ internal fun CommunityPlaylistSection(
                         }
                     }
                 }
-                val onPlaySong: (SongItem, Int) -> Unit = remember(card.id, mediaContext.playerConnection, mediaContext.mediaMetadata?.id) {
+                val onPlaySong: (SongItem, Int) -> Unit = remember(card.id, mediaContext.playerConnection, mediaContext.mediaMetadata) {
                     { song, index ->
-                        if (song.id == mediaContext.mediaMetadata?.id) {
+                        if (song.id == mediaContext.mediaMetadata()?.id) {
                             mediaContext.playerConnection.player.togglePlayPause()
                         } else {
                             val songEndpoint = song.endpoint?.let { endpoint ->
@@ -160,8 +160,8 @@ internal fun CommunityPlaylistSection(
                 CommunityPlaylistCard(
                     card = card,
                     songs = songs,
-                    isPlaying = mediaContext.isPlaying,
-                    activeSongId = mediaContext.mediaMetadata?.id,
+                    isPlaying = mediaContext.isPlaying(),
+                    activeSongId = mediaContext.mediaMetadata()?.id,
                     onOpen = openPlaylist,
                     onPlay = playPlaylist,
                     onSecondaryPlay = playSecondary,
@@ -338,7 +338,7 @@ private fun CommunityPlaylistCardPlaceholderRows() {
                     modifier = Modifier
                         .padding(8.dp)
                         .size(ListThumbnailSize)
-                        .clip(RoundedCornerShape(ThumbnailCornerRadius))
+                        .clip(RoundedCornerShape(YumaThumbnailCornerRadius))
                         .background(MaterialTheme.colorScheme.surfaceContainerHigh),
                 )
                 Column(

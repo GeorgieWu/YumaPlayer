@@ -1,3 +1,7 @@
+/*
+ * YumaPlayer (2026) | Original work by MuwMix / GPL-3.0 License
+ */
+
 package moe.rukamori.archivetune.data.repository
 
 import moe.rukamori.archivetune.BuildConfig
@@ -22,12 +26,13 @@ class UpdateRepositoryImpl @Inject constructor() : UpdateRepository {
     override fun forceCheckForUpdates(channel: UpdateChannel): Flow<AppUpdateInfo?> =
         loadUpdate(channel, forceRefresh = true)
 
-    private fun loadUpdate(channel: UpdateChannel, forceRefresh: Boolean): Flow<AppUpdateInfo?> = flow {
+    private fun loadUpdate(savedChannel: UpdateChannel, forceRefresh: Boolean): Flow<AppUpdateInfo?> = flow {
         if (!BuildConfig.UPDATER_AVAILABLE) {
             emit(null)
             return@flow
         }
 
+        val channel = Updater.effectiveUpdateChannel(savedChannel)
         val result = when (channel) {
             UpdateChannel.DAILY_NIGHTLY -> Updater.getLatestCanaryReleaseInfo(forceRefresh)
             else -> Updater.getLatestReleaseInfo(forceRefresh)
@@ -42,10 +47,7 @@ class UpdateRepositoryImpl @Inject constructor() : UpdateRepository {
                 }
             val currentVersion = BuildConfig.VERSION_NAME
             if (Updater.isUpdateAvailable(versionName, currentVersion)) {
-                val downloadUrl = when (channel) {
-                    UpdateChannel.DAILY_NIGHTLY -> Updater.getLatestCanaryDownloadUrl()
-                    else -> Updater.getLatestDownloadUrl()
-                }
+                val downloadUrl = Updater.getUpdateDownloadUrl(channel)
 
                 val isCritical = release.body?.contains("[CRITICAL]", ignoreCase = true) == true
 

@@ -1,5 +1,6 @@
 package moe.rukamori.archivetune.utils
 
+import moe.rukamori.archivetune.constants.UpdateChannel
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -7,6 +8,25 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class UpdateSourceTest {
+    @Test
+    fun `fork normalizes either saved canary channel and retains published prereleases`() {
+        val upstream = UpdateSource(isFork = false)
+        val prerelease = release("1.2.0-RC.1-fork.100004301")
+        val stable = prerelease.copy(prerelease = false)
+        val both = listOf(prerelease, stable)
+
+        for (channel in UpdateChannel.entries) {
+            assertEquals(UpdateChannel.STABLE, fork.effectiveChannel(channel))
+            assertEquals(channel, upstream.effectiveChannel(channel))
+            assertEquals(both, fork.changelogReleases(channel, both))
+        }
+        assertEquals(listOf(stable), upstream.changelogReleases(UpdateChannel.STABLE, both))
+        assertEquals(both, upstream.changelogReleases(UpdateChannel.DAILY_NIGHTLY, both))
+        assertFalse(fork.isAutoInstallReleaseReady(null))
+        assertTrue(fork.isAutoInstallReleaseReady(prerelease.name))
+        assertTrue(upstream.isAutoInstallReleaseReady(null))
+    }
+
     private val fork = UpdateSource(isFork = true)
 
     @Test

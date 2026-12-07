@@ -34,7 +34,9 @@ class PlaybackMetadataFetcherTest {
     fun setup() {
         mockkObject(YouTube, BotGuardTokenGenerator, PlaybackStreamUrlDecipher, PlaybackTiming)
         every { YouTube.currentPlaybackAuthState() } answers { currentAuth }
-        every { YouTube.authState = any() } answers { currentAuth = firstArg() }
+        every { YouTube.updatePlaybackAuthState(any()) } answers {
+            currentAuth = firstArg<(PlaybackAuthState) -> PlaybackAuthState>()(currentAuth)
+        }
         every { PlaybackTiming.nowNanos() } returns 0L
         every { PlaybackTiming.log(any(), any(), any(), any(), any(), any()) } returns Unit
         every { response.videoDetails } returns null
@@ -94,7 +96,7 @@ class PlaybackMetadataFetcherTest {
         PlaybackMetadataFetcher.fetchMetadataOnly("video-a", authState = initialAuth)
 
         assertEquals(newSession, currentAuth)
-        assertEquals("video-token", requests.single().second.poTokenGvs)
+        assertEquals("video-token", requests.single().second.resolveGvsPoToken(videoId = "video-a"))
     }
 
     @Test

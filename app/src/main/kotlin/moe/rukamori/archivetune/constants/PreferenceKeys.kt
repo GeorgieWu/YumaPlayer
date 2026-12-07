@@ -40,6 +40,13 @@ enum class SplashShapePreference {
     RANDOM,
 }
 val ForceHighRefreshRateKey = booleanPreferencesKey("forceHighRefreshRate")
+val ScreenOrientationKey = stringPreferencesKey("screenOrientation")
+
+enum class ScreenOrientation {
+    AUTO,
+    PORTRAIT,
+    LANDSCAPE,
+}
 val EnableHapticFeedbackKey = booleanPreferencesKey("enableHapticFeedback")
 val UseSystemFontKey = booleanPreferencesKey("useSystemFont")
 val FontPreferenceKey = stringPreferencesKey("fontPreference")
@@ -94,6 +101,7 @@ val HomeBackgroundParallaxEnabledKey = booleanPreferencesKey("homeBackgroundPara
 val HomeBackgroundParallaxStrengthKey = floatPreferencesKey("homeBackgroundParallaxStrength")
 val HomeBackgroundBrightnessKey = floatPreferencesKey("homeBackgroundBrightness")
 val GraphicsPresetAppliedKey = booleanPreferencesKey("graphicsPresetApplied")
+val RecapDismissedYearKey = intPreferencesKey("recapDismissedYear")
 
 enum class AodThumbnailShape {
     ROUNDED,
@@ -204,6 +212,7 @@ val TogetherAllowGuestsToControlPlaybackKey = booleanPreferencesKey("together_al
 val TogetherRequireHostApprovalToJoinKey = booleanPreferencesKey("together_require_host_approval_to_join")
 val TogetherLastJoinLinkKey = stringPreferencesKey("together_last_join_link")
 val TogetherWelcomeShownKey = booleanPreferencesKey("together_welcome_shown")
+val TogetherOnlineServersKey = stringPreferencesKey("togetherOnlineServers")
 
 // ListenBrainz scrobbling
 val ListenBrainzEnabledKey = booleanPreferencesKey("listenbrainz_enabled")
@@ -863,6 +872,7 @@ val CountryCodeToName =
         "KR" to "South Korea",
         "US" to "United States",
         "GB" to "United Kingdom",
+        "CN" to "China",
         "TW" to "Taiwan",
         "HK" to "Hong Kong",
         "FR" to "France",

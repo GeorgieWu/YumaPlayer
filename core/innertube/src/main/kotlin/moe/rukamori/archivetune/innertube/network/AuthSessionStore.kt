@@ -47,6 +47,7 @@ object AuthSessionStore {
         _historySyncEvent.tryEmit(Unit)
     }
 
+    @set:Synchronized
     var authState: PlaybackAuthState
         get() = mutableAuthState.value
         set(value) {
@@ -54,6 +55,11 @@ object AuthSessionStore {
             mutableAuthState.value = normalized
             innerTube.applyAuthState(normalized)
         }
+
+    @Synchronized
+    fun updateAuthState(transform: (PlaybackAuthState) -> PlaybackAuthState) {
+        authState = transform(authState)
+    }
 
     var locale: YouTubeLocale
         get() = innerTube.locale
@@ -88,12 +94,12 @@ object AuthSessionStore {
     var poTokenGvs: String?
         get() = authState.poTokenGvs
         set(value) {
-            authState = authState.copy(poTokenGvs = value, poTokenGvsVideoId = null)
+            authState = authState.copy(poTokenGvs = value)
         }
     var poTokenPlayer: String?
         get() = authState.poTokenPlayer
         set(value) {
-            authState = authState.copy(poTokenPlayer = value, poTokenPlayerVideoId = null)
+            authState = authState.copy(poTokenPlayer = value)
         }
     var proxy: Proxy?
         get() = innerTube.proxy
@@ -211,11 +217,11 @@ object AuthSessionStore {
             accountInfo ?: throw IllegalStateException("Failed to get account info - user may not be logged in")
         }
 
-    suspend fun accountChannels(): Result<List<AccountChannel>> =
+    suspend fun accountChannels(authState: PlaybackAuthState = currentPlaybackAuthState()): Result<List<AccountChannel>> =
         runCatching {
             val response =
                 Json.parseToJsonElement(
-                    innerTube.accountChannels(accountSwitcherClient).bodyAsText(),
+                    innerTube.accountChannels(accountSwitcherClient, authState).bodyAsText(),
                 )
 
             response
@@ -226,27 +232,14 @@ object AuthSessionStore {
                 .toList()
         }
 
-    suspend fun accountDataSyncId(): Result<String> =
+    suspend fun accountDataSyncId(authState: PlaybackAuthState): Result<String> =
         runCatching {
             val response =
                 Json.parseToJsonElement(
-                    innerTube.accountChannels(accountSwitcherClient).bodyAsText(),
+                    innerTube.accountChannels(accountSwitcherClient, authState).bodyAsText(),
                 )
 
-            response.findMainAppWebDataSyncId()
-                ?: response
-                    .objectsNamed("accountItemRenderer")
-                    .mapNotNull { renderer ->
-                        val isDisabled = renderer.booleanValue("isDisabled") ?: false
-                        val hasChannel = renderer.booleanValue("hasChannel") ?: true
-                        if (isDisabled || !hasChannel) return@mapNotNull null
-
-                        renderer.parseAccountChannelDataSyncId()?.let { dataSyncId ->
-                            dataSyncId to (renderer.booleanValue("isSelected") ?: false)
-                        }
-                    }.sortedByDescending { (_, isSelected) -> isSelected }
-                    .firstOrNull()
-                    ?.first
+            response.findAccountDataSyncId()
                 ?: throw AccountDataSyncIdUnavailableException()
         }
 }

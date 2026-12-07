@@ -44,7 +44,7 @@ class UpdateCheckWorker(
                         } ?: defaultUpdateChannel
                     }.first()
 
-            val updateChannel = if (BuildConfig.FORK_UPDATES) UpdateChannel.STABLE else savedUpdateChannel
+            val updateChannel = Updater.effectiveUpdateChannel(savedUpdateChannel)
             when (updateChannel) {
                 UpdateChannel.NIGHTLY -> {
                     return Result.success()

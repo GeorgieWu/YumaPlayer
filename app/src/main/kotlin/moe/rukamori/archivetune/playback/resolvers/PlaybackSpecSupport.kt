@@ -1,3 +1,7 @@
+/*
+ * YumaPlayer (2026) | Original work by MuwMix / GPL-3.0 License
+ */
+
 package moe.rukamori.archivetune.playback.resolvers
 
 import moe.rukamori.archivetune.innertube.PlaybackAuthState
@@ -7,13 +11,11 @@ import java.net.UnknownHostException
 
 internal fun PlaybackAuthState.resolveExtractorPoToken(videoId: String): String? =
     resolveExtractorGvsToken(videoId)
-        ?: poTokenPlayer.takeIf { poTokenPlayerVideoId == null || poTokenPlayerVideoId == videoId }
-            .normalizeExtractorRequestValue()
+        ?: poTokenPlayer.normalizeExtractorRequestValue()
 
 internal fun PlaybackAuthState.resolveExtractorGvsToken(videoId: String): String? =
     resolveGvsPoToken(videoId = videoId).normalizeExtractorRequestValue()
-        ?: poTokenGvs.takeIf { poTokenGvsVideoId == null || poTokenGvsVideoId == videoId }
-            .normalizeExtractorRequestValue()
+        ?: poTokenGvs.normalizeExtractorRequestValue()
         ?: poToken.normalizeExtractorRequestValue()
 
 internal fun PlaybackAuthState.resolveExtractorCookies(): String? = cookie.normalizeExtractorRequestValue()

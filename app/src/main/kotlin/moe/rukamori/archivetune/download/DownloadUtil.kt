@@ -78,6 +78,7 @@ import moe.rukamori.archivetune.utils.isLowDataModeActive
 import moe.rukamori.archivetune.utils.retryWithoutPlaybackLoginContext
 import okhttp3.ConnectionPool
 import okhttp3.OkHttpClient
+import timber.log.Timber
 import java.io.IOException
 import java.time.LocalDateTime
 import java.util.concurrent.CompletableFuture
@@ -89,11 +90,18 @@ import java.util.concurrent.TimeoutException
 import javax.inject.Inject
 import javax.inject.Singleton
 
+enum class DownloadFailureReason {
+    MATCH_FAILED,
+    TIMED_OUT,
+    STREAM_FAILED,
+}
+
 @Immutable
 data class DownloadBatchSummary(
     val completed: Int,
     val failed: Int,
     val timestampMs: Long,
+    val matchFailed: Int = 0,
 )
 
 @Singleton
@@ -160,11 +168,15 @@ class DownloadUtil
 
         val downloads = MutableStateFlow<Map<String, Download>>(emptyMap())
         val completedDownloadIds = MutableStateFlow<Set<String>>(emptySet())
+        private val _failureReasons = MutableStateFlow<Map<String, DownloadFailureReason>>(emptyMap())
+        val failureReasons: StateFlow<Map<String, DownloadFailureReason>> = _failureReasons.asStateFlow()
+        private val lastResolveFailures = ConcurrentHashMap<String, DownloadFailureReason>()
         private val _batchSummary = MutableStateFlow<DownloadBatchSummary?>(null)
         val batchSummary: StateFlow<DownloadBatchSummary?> = _batchSummary.asStateFlow()
         private val batchLock = Any()
         private val batchCompletedIds = mutableSetOf<String>()
         private val batchFailedIds = mutableSetOf<String>()
+        private val batchMatchFailedIds = mutableSetOf<String>()
 
         fun dismissBatchSummary() {
             _batchSummary.value = null
@@ -181,13 +193,17 @@ class DownloadUtil
             val mediaId = dataSpec.key ?: error("No media id")
             val length = if (dataSpec.length >= 0) dataSpec.length else 1
             if (playerCache.isCached(mediaId, dataSpec.position, length)) {
+                lastResolveFailures.remove(mediaId)
                 return dataSpec
             }
 
             val youtubeId =
                 if (SpotifyPlaceholders.isPlaceholder(mediaId)) {
-                    SpotifyPlaceholders.resolve(mediaId, database, force = true)?.id
-                        ?: throw IOException("Unable to match Spotify track: $mediaId")
+                    SpotifyPlaceholders.resolve(mediaId, database, force = false)?.id
+                        ?: run {
+                            lastResolveFailures[mediaId] = DownloadFailureReason.MATCH_FAILED
+                            throw IOException("Unable to match Spotify track: $mediaId")
+                        }
                 } else {
                     mediaId
                 }
@@ -202,6 +218,7 @@ class DownloadUtil
                         minimumRemainingMs = YTPlayerUtils.STREAM_URL_EXPIRY_SAFETY_MS,
                     )
                 }?.let {
+                    lastResolveFailures.remove(mediaId)
                     return dataSpec.withUri(it.url.toUri())
                 }
             val playbackData =
@@ -225,6 +242,7 @@ class DownloadUtil
                     expiresAtMs = System.currentTimeMillis() + (playbackData.streamExpiresInSeconds * 1000L),
                     authFingerprint = playbackData.authFingerprint,
                 )
+            lastResolveFailures.remove(mediaId)
             return dataSpec.withUri(streamUrl.toUri())
         }
 
@@ -255,9 +273,13 @@ class DownloadUtil
                     future.get(DOWNLOAD_RESOLVE_TIMEOUT_SECONDS, TimeUnit.SECONDS)
                 } catch (e: TimeoutException) {
                     resolveJob.cancel()
+                    dataSpec.key?.let { lastResolveFailures[it] = DownloadFailureReason.TIMED_OUT }
                     throw IOException("Timed out resolving download stream for ${dataSpec.key}", e)
                 } catch (e: ExecutionException) {
                     val cause = e.cause ?: e
+                    dataSpec.key?.let { key ->
+                        lastResolveFailures.putIfAbsent(key, classifyException(cause))
+                    }
                     if (cause is IOException) throw cause
                     if (cause is RuntimeException) throw cause
                     throw IOException(cause)
@@ -280,6 +302,7 @@ class DownloadUtil
                 downloadExecutor,
             ).apply {
                 maxParallelDownloads = DEFAULT_MAX_PARALLEL_DOWNLOADS
+                minRetryCount = DEFAULT_MIN_RETRY_COUNT
                 addListener(
                     object : DownloadManager.Listener {
                         override fun onInitialized(downloadManager: DownloadManager) {
@@ -291,26 +314,49 @@ class DownloadUtil
                             download: Download,
                             finalException: Exception?,
                         ) {
+                            val downloadId = download.request.id
                             val snapshot = download.toProgressSnapshot()
                             downloads.update { map ->
                                 map.toMutableMap().apply {
-                                    set(download.request.id, snapshot)
+                                    set(downloadId, snapshot)
                                 }
                             }
                             if (download.state == Download.STATE_COMPLETED) {
-                                completedDownloadIds.update { it + download.request.id }
+                                completedDownloadIds.update { it + downloadId }
+                                clearFailureReason(downloadId)
+                                lastResolveFailures.remove(downloadId)
                                 synchronized(batchLock) {
-                                    batchFailedIds.remove(download.request.id)
-                                    batchCompletedIds.add(download.request.id)
+                                    batchFailedIds.remove(downloadId)
+                                    batchMatchFailedIds.remove(downloadId)
+                                    batchCompletedIds.add(downloadId)
                                 }
                             } else if (download.state == Download.STATE_FAILED) {
-                                completedDownloadIds.update { it - download.request.id }
+                                val reason = classifyDownloadFailure(finalException, downloadId)
+                                Timber.tag(TAG).e(
+                                    finalException,
+                                    "Download failed: id=%s, reason=%s, failureReason=%d, bytesDownloaded=%d",
+                                    downloadId,
+                                    reason,
+                                    download.failureReason,
+                                    download.bytesDownloaded,
+                                )
+                                invalidateCachedStreamUrls(downloadId)
+                                completedDownloadIds.update { it - downloadId }
+                                _failureReasons.update { it + (downloadId to reason) }
                                 synchronized(batchLock) {
-                                    batchCompletedIds.remove(download.request.id)
-                                    batchFailedIds.add(download.request.id)
+                                    batchCompletedIds.remove(downloadId)
+                                    batchFailedIds.add(downloadId)
+                                    if (reason == DownloadFailureReason.MATCH_FAILED) {
+                                        batchMatchFailedIds.add(downloadId)
+                                    } else {
+                                        batchMatchFailedIds.remove(downloadId)
+                                    }
                                 }
-                            } else if (download.state == Download.STATE_STOPPED) {
-                                completedDownloadIds.update { it - download.request.id }
+                            } else {
+                                if (download.state == Download.STATE_STOPPED) {
+                                    completedDownloadIds.update { it - downloadId }
+                                }
+                                clearFailureReason(downloadId)
                             }
                             updateNextDownloadPreload(downloadManager)
                         }
@@ -320,13 +366,16 @@ class DownloadUtil
                                 synchronized(batchLock) {
                                     val completed = batchCompletedIds.size
                                     val failed = batchFailedIds.size
+                                    val matchFailed = batchMatchFailedIds.size
                                     batchCompletedIds.clear()
                                     batchFailedIds.clear()
+                                    batchMatchFailedIds.clear()
                                     if (completed + failed > 0) {
                                         DownloadBatchSummary(
                                             completed = completed,
                                             failed = failed,
                                             timestampMs = System.currentTimeMillis(),
+                                            matchFailed = matchFailed,
                                         )
                                     } else {
                                         null
@@ -340,8 +389,11 @@ class DownloadUtil
                             downloadManager: DownloadManager,
                             download: Download,
                         ) {
-                            downloads.update { map -> map - download.request.id }
-                            completedDownloadIds.update { it - download.request.id }
+                            val downloadId = download.request.id
+                            downloads.update { map -> map - downloadId }
+                            completedDownloadIds.update { it - downloadId }
+                            clearFailureReason(downloadId)
+                            lastResolveFailures.remove(downloadId)
                             updateNextDownloadPreload(downloadManager)
                         }
                     },
@@ -402,6 +454,12 @@ class DownloadUtil
             mediaId: String,
             requestedAudioQuality: AudioQuality,
         ): String = "$mediaId:${requestedAudioQuality.name}"
+
+        private fun invalidateCachedStreamUrls(mediaId: String) {
+            for (quality in AudioQuality.entries) {
+                songUrlCache.remove(buildSongUrlCacheKey(mediaId, quality))
+            }
+        }
 
         private fun persistPlaybackMetadata(
             mediaId: String,
@@ -528,7 +586,7 @@ class DownloadUtil
             ) {
                 return
             }
-            val (title, text, iconRes) =
+            val (title, baseText, iconRes) =
                 when {
                     summary.failed == 0 ->
                         Triple(
@@ -553,6 +611,12 @@ class DownloadUtil
                             R.drawable.download,
                         )
                 }
+            val text =
+                if (summary.matchFailed > 0) {
+                    "$baseText · ${context.getString(R.string.download_batch_match_failed_suffix, summary.matchFailed)}"
+                } else {
+                    baseText
+                }
             val notification =
                 NotificationCompat
                     .Builder(context, ExoDownloadService.CHANNEL_ID)
@@ -573,7 +637,7 @@ class DownloadUtil
             if (playerCache.isCached(mediaId, 0, 1)) return
             val youtubeId =
                 if (SpotifyPlaceholders.isPlaceholder(mediaId)) {
-                    SpotifyPlaceholders.resolve(mediaId, database, force = true)?.id ?: return
+                    SpotifyPlaceholders.resolve(mediaId, database, force = false)?.id ?: return
                 } else {
                     mediaId
                 }
@@ -604,13 +668,45 @@ class DownloadUtil
                 )
         }
 
+        private fun clearFailureReason(mediaId: String) {
+            _failureReasons.update { map ->
+                if (mediaId in map) map - mediaId else map
+            }
+        }
+
+        private fun classifyDownloadFailure(
+            finalException: Throwable?,
+            mediaId: String,
+        ): DownloadFailureReason {
+            val fromException = finalException?.let(::classifyExceptionOrNull)
+            return fromException ?: lastResolveFailures[mediaId] ?: DownloadFailureReason.STREAM_FAILED
+        }
+
+        private fun classifyException(throwable: Throwable): DownloadFailureReason =
+            classifyExceptionOrNull(throwable) ?: DownloadFailureReason.STREAM_FAILED
+
+        private fun classifyExceptionOrNull(throwable: Throwable): DownloadFailureReason? {
+            for (cause in generateSequence(throwable) { it.cause }) {
+                val message = cause.message.orEmpty()
+                if (cause is TimeoutException || message.contains("Timed out resolving download stream")) {
+                    return DownloadFailureReason.TIMED_OUT
+                }
+                if (message.contains("Unable to match Spotify track")) {
+                    return DownloadFailureReason.MATCH_FAILED
+                }
+            }
+            return null
+        }
+
         companion object {
+            private const val TAG = "DownloadUtil"
             private const val DEFAULT_MAX_PARALLEL_DOWNLOADS = 3
+            private const val DEFAULT_MIN_RETRY_COUNT = 2
             private const val MAX_IDLE_DOWNLOAD_CONNECTIONS = 12
             private const val MAX_DOWNLOAD_HTTP_REQUESTS = 24
             private const val DOWNLOAD_CONNECTION_KEEP_ALIVE_MINUTES = 5L
             private const val DOWNLOAD_WRITE_BUFFER_SIZE = 256 * 1024
-            private const val DOWNLOAD_RESOLVE_TIMEOUT_SECONDS = 25L
+            private const val DOWNLOAD_RESOLVE_TIMEOUT_SECONDS = 20L
             private const val BATCH_SUMMARY_NOTIFICATION_ID = 2001
         }
     }

@@ -1,6 +1,16 @@
 package moe.rukamori.archivetune.utils
 
+import moe.rukamori.archivetune.constants.UpdateChannel
+
 internal class UpdateSource(val isFork: Boolean) {
+    fun effectiveChannel(savedChannel: UpdateChannel): UpdateChannel =
+        if (isFork) UpdateChannel.STABLE else savedChannel
+
+    fun changelogReleases(channel: UpdateChannel, releases: List<ReleaseInfo>): List<ReleaseInfo> =
+        if (isFork || channel == UpdateChannel.DAILY_NIGHTLY) releases else releases.filterNot(ReleaseInfo::prerelease)
+
+    fun isAutoInstallReleaseReady(latestVersion: String?): Boolean = !isFork || latestVersion != null
+
     fun repository(isCanary: Boolean = false): String = when {
         isFork -> "GeorgieWu/YumaPlayer"
         isCanary -> "MuwMx/YumaCanary"

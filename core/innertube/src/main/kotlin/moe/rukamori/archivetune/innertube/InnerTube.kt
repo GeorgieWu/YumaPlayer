@@ -80,6 +80,7 @@ class InnerTube {
         params: String? = null,
         continuation: String? = null,
         useAccountContext: Boolean = true,
+        localeOverride: YouTubeLocale? = null,
     ) = browseDelegate.search(
         client = client,
         query = query,
@@ -87,7 +88,7 @@ class InnerTube {
         continuation = continuation,
         useAccountContext = useAccountContext,
         authState = currentAuthState(),
-        locale = locale,
+        locale = localeOverride ?: locale,
         useLoginForBrowse = useLoginForBrowse,
     )
 
@@ -209,8 +210,10 @@ class InnerTube {
         authState: PlaybackAuthState = currentAuthState(),
     ) = account.accountMenu(client, authState, locale)
 
-    suspend fun accountChannels(client: YouTubeClient) =
-        account.accountChannels(client, currentAuthState(), locale)
+    suspend fun accountChannels(
+        client: YouTubeClient,
+        authState: PlaybackAuthState = currentAuthState(),
+    ) = account.accountChannels(client, authState, locale)
 
     // Library
     suspend fun likeVideo(client: YouTubeClient, videoId: String) =

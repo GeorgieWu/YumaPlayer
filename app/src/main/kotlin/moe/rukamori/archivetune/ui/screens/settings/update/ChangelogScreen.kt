@@ -64,22 +64,18 @@ fun ChangelogScreen(
     var releases by remember { mutableStateOf<List<ChangelogRelease>>(emptyList()) }
     var isLoading by remember { mutableStateOf(true) }
     var error by remember { mutableStateOf<String?>(null) }
+    val effectiveChannel = Updater.effectiveUpdateChannel(channel)
 
     suspend fun loadReleases(forceRefresh: Boolean) {
         val result =
-            if (channel == UpdateChannel.DAILY_NIGHTLY) {
+            if (effectiveChannel == UpdateChannel.DAILY_NIGHTLY) {
                 Updater.getAllCanaryReleases(forceRefresh = forceRefresh)
             } else {
                 Updater.getAllReleases(forceRefresh = forceRefresh)
             }
         result
             .onSuccess { rawReleases ->
-                val filteredReleases =
-                    if (BuildConfig.FORK_UPDATES || channel == UpdateChannel.DAILY_NIGHTLY) {
-                        rawReleases
-                    } else {
-                        rawReleases.filter { !it.prerelease }
-                    }
+                val filteredReleases = Updater.changelogReleases(effectiveChannel, rawReleases)
                 releases = toChangelogReleases(filteredReleases)
                 error = null
             }.onFailure { throwable ->
@@ -90,25 +86,25 @@ fun ChangelogScreen(
         isLoading = false
     }
 
-    LaunchedEffect(Unit) {
+    LaunchedEffect(effectiveChannel) {
         val cachedReleases =
-            if (channel == UpdateChannel.DAILY_NIGHTLY) {
+            if (effectiveChannel == UpdateChannel.DAILY_NIGHTLY) {
                 Updater.getCachedCanaryReleases()
             } else {
-                Updater.getCachedReleases().filter { BuildConfig.FORK_UPDATES || !it.prerelease }
+                Updater.getCachedReleases()
             }
         if (cachedReleases.isNotEmpty()) {
-            releases = toChangelogReleases(cachedReleases)
+            releases = toChangelogReleases(Updater.changelogReleases(effectiveChannel, cachedReleases))
             isLoading = false
         }
         loadReleases(forceRefresh = true)
     }
 
     val timelineState =
-        remember(releases, channel) {
+        remember(releases, effectiveChannel) {
             buildReleaseTimelineState(
                 releases = releases,
-                channel = channel,
+                channel = effectiveChannel,
                 installedVersion = BuildConfig.VERSION_NAME,
             )
         }
