@@ -52,6 +52,7 @@ val UseSystemFontKey = booleanPreferencesKey("useSystemFont")
 val FontPreferenceKey = stringPreferencesKey("fontPreference")
 val CustomFontUriKey = stringPreferencesKey("customFontUri")
 val CustomFontNameKey = stringPreferencesKey("customFontName")
+val DotMatrixAccentsKey = booleanPreferencesKey("dotMatrixAccents")
 val DefaultOpenTabKey = stringPreferencesKey("defaultOpenTab")
 val GridItemsSizeKey = stringPreferencesKey("gridItemSize")
 val SliderStyleKey = stringPreferencesKey("sliderStyle")
@@ -160,6 +161,7 @@ enum class SliderStyle {
     Thick,
     Circular,
     Simple,
+    Stardust,
 }
 
 const val SYSTEM_DEFAULT = "SYSTEM_DEFAULT"
@@ -695,6 +697,10 @@ enum class HomeBackgroundStyle {
     SNOW,
     SPACE,
     LAVA,
+    AURORA_FIELD,
+    PIXEL_SNOW,
+    AURORA_SNOW,
+    DOT_GRID,
 }
 
 // Keys for customized background
@@ -747,6 +753,7 @@ val PlayerVolumeKey = floatPreferencesKey("playerVolume")
 val RepeatModeKey = intPreferencesKey("repeatMode")
 
 val SearchSourceKey = stringPreferencesKey("searchSource")
+val OnlineSearchEngineKey = stringPreferencesKey("onlineSearchEngine")
 val SwipeThumbnailKey = booleanPreferencesKey("swipeThumbnail")
 val SwipeSensitivityKey = floatPreferencesKey("swipeSensitivity")
 
@@ -762,6 +769,18 @@ enum class SearchSource {
         }
 }
 
+enum class OnlineSearchEngine {
+    YOUTUBE_MUSIC,
+    SPOTIFY,
+    ;
+
+    fun toggle() =
+        when (this) {
+            YOUTUBE_MUSIC -> SPOTIFY
+            SPOTIFY -> YOUTUBE_MUSIC
+        }
+}
+
 val VisitorDataKey = stringPreferencesKey("visitorData")
 val DataSyncIdKey = stringPreferencesKey("dataSyncId")
 val InnerTubeCookieKey = stringPreferencesKey("innerTubeCookie")
@@ -773,6 +792,7 @@ val SavedAccountsKey = stringPreferencesKey("savedAccounts")
 val UseLoginForBrowse = booleanPreferencesKey("useLoginForBrowse")
 val SpotifySpDcKey = stringPreferencesKey("spotify_sp_dc")
 val SpotifySpKeyKey = stringPreferencesKey("spotify_sp_key")
+val SpotifyConnectedKey = booleanPreferencesKey("spotify_connected")
 val SpotifyAccessTokenKey = stringPreferencesKey("spotify_access_token")
 val SpotifyAccessTokenExpiresAtKey = longPreferencesKey("spotify_access_token_expires_at")
 val SpotifyAccountNameKey = stringPreferencesKey("spotify_account_name")
@@ -788,6 +808,7 @@ val SpotifyProfileArtistsKey = stringPreferencesKey("spotify_profile_artists_jso
 val SpotifyProfileCacheTsKey = longPreferencesKey("spotify_profile_cache_ts")
 val UseSpotifySearchKey = booleanPreferencesKey("use_spotify_search")
 val SpotifySyncLikesKey = booleanPreferencesKey("spotify_sync_likes")
+val DeletedSpotifyCopyIdsKey = stringSetPreferencesKey("deleted_spotify_copy_ids")
 val HideYtmLikedSongsKey = booleanPreferencesKey("hide_ytm_liked_songs")
 val EnableLosslessKey = booleanPreferencesKey("enable_lossless")
 val EnableMonochromeKey = booleanPreferencesKey("enable_monochrome")
@@ -943,3 +964,5 @@ val SponsorBlockCategoriesKey = stringSetPreferencesKey("sponsorBlockCategories"
 val SponsorBlockApiUrlKey = stringPreferencesKey("sponsorBlockApiUrl")
 
 val AddonRepositoriesKey = stringPreferencesKey("addonRepositories")
+
+val AmbientCanvasPresetKey = stringPreferencesKey("ambientCanvasPreset")

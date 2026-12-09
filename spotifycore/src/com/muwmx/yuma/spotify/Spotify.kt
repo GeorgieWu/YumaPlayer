@@ -8,6 +8,7 @@ package moe.rukamori.archivetune.spotify
 
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.buildJsonObject
+import moe.rukamori.archivetune.spotify.api.SpotifyFeedApi
 import moe.rukamori.archivetune.spotify.models.SpotifyAlbum
 import moe.rukamori.archivetune.spotify.models.SpotifyArtist
 import moe.rukamori.archivetune.spotify.models.SpotifyHomeFeed
@@ -36,6 +37,30 @@ object Spotify {
             SpotifyGraphqlClient.accessToken = value
         }
 
+    var clientToken: String?
+        get() = SpotifyGraphqlClient.clientToken
+        set(value) {
+            SpotifyGraphqlClient.clientToken = value
+        }
+
+    var username: String?
+        get() = SpotifyGraphqlClient.username
+        set(value) {
+            SpotifyGraphqlClient.username = value
+        }
+
+    var androidUserAgent: String?
+        get() = SpotifyGraphqlClient.androidUserAgent
+        set(value) {
+            SpotifyGraphqlClient.androidUserAgent = value
+        }
+
+    var clientTokenProvider: (suspend () -> String?)?
+        get() = SpotifyGraphqlClient.clientTokenProvider
+        set(value) {
+            SpotifyGraphqlClient.clientTokenProvider = value
+        }
+
     class SpotifyException(
         val statusCode: Int,
         override val message: String,
@@ -46,6 +71,12 @@ object Spotify {
         get() = SpotifyGraphqlClient.logger
         set(value) {
             SpotifyGraphqlClient.logger = value
+        }
+
+    var feedLogger: ((level: String, message: String) -> Unit)?
+        get() = SpotifyFeedApi.logger
+        set(value) {
+            SpotifyFeedApi.logger = value
         }
 
     var onHashExpired: ((operationName: String) -> Unit)?
@@ -107,15 +138,36 @@ object Spotify {
         offset: Int = 0,
     ): Result<SpotifyPaging<SpotifyPlaylistTrack>> = SpotifyPlaylistApi.playlistTracks(playlistId, limit, offset)
 
+    suspend fun createPlaylist(
+        name: String,
+        description: String? = null,
+        isPublic: Boolean = false,
+    ): Result<SpotifyPlaylist> = SpotifyPlaylistApi.createPlaylist(name, description, isPublic)
+
+    suspend fun renamePlaylist(
+        playlistId: String,
+        newName: String,
+    ): Result<Unit> = SpotifyPlaylistApi.renamePlaylist(playlistId, newName)
+
     suspend fun addTracksToPlaylist(
         playlistId: String,
         trackUris: List<String>,
     ): Result<Unit> = SpotifyPlaylistApi.addTracksToPlaylist(playlistId, trackUris)
 
+    suspend fun removeTrackFromPlaylist(
+        playlistId: String,
+        trackUri: String,
+        occurrence: Int = 0,
+    ): Result<Unit> = SpotifyPlaylistApi.removeTrackFromPlaylist(playlistId, trackUri, occurrence)
+
     suspend fun removeTracksFromPlaylist(
         playlistId: String,
         items: List<PlaylistItemRef>,
     ): Result<Unit> = SpotifyPlaylistApi.removeTracksFromPlaylist(playlistId, items)
+
+    suspend fun unfollowPlaylist(
+        playlistId: String,
+    ): Result<Unit> = SpotifyPlaylistApi.unfollowPlaylist(playlistId)
 
     suspend fun moveItemsInPlaylist(
         playlistId: String,
@@ -209,6 +261,8 @@ object Spotify {
     suspend fun artistRelatedArtists(artistId: String): Result<List<SpotifyArtist>> = SpotifyLibraryApi.artistRelatedArtists(artistId)
 
     suspend fun relatedArtists(artistId: String): Result<RelatedArtistsResponse> = SpotifyLibraryApi.relatedArtists(artistId)
+
+    suspend fun track(trackId: String): Result<SpotifyTrack?> = SpotifyLibraryApi.track(trackId)
 
     fun isAuthenticated(): Boolean = SpotifyGraphqlClient.isAuthenticated()
 }

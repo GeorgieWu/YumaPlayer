@@ -85,6 +85,7 @@ fun ScaffoldShell(
     splashEnabled: Boolean,
     useDarkTheme: Boolean,
     pureBlack: Boolean,
+    hasAmbientCanvas: Boolean = false,
     homeBackgroundStyle: HomeBackgroundStyle,
     homeBackgroundParallaxEnabled: Boolean,
     homeBackgroundParallaxStrength: Float,
@@ -104,8 +105,13 @@ fun ScaffoldShell(
     onResetAodLaunchRequestCount: () -> Unit,
     onHandleIntent: (Intent?, NavHostController) -> Unit,
 ) {
+    val rootBackgroundColor = when {
+        hasAmbientCanvas -> Color.Transparent
+        pureBlack -> Color.Black
+        else -> MaterialTheme.colorScheme.surface
+    }
     BoxWithConstraints(
-        modifier = Modifier.fillMaxSize().background(if (pureBlack) Color.Black else MaterialTheme.colorScheme.surface),
+        modifier = Modifier.fillMaxSize().background(rootBackgroundColor),
     ) {
         val appState = rememberScaffoldAppState(
             activity = activity,

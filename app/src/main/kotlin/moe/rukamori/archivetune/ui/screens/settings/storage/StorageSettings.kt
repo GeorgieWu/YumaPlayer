@@ -608,9 +608,7 @@ private fun StorageFolderSection(
                 }
             }
 
-            StorageSettingsScreenState.Empty -> {
-                Unit
-            }
+            StorageSettingsScreenState.Empty -> Unit
 
             is StorageSettingsScreenState.Error -> {
                 item {

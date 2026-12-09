@@ -39,10 +39,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Switch
-import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.SideEffect
@@ -87,6 +84,8 @@ import moe.rukamori.archivetune.constants.TransitionModeKey
 import moe.rukamori.archivetune.playback.crossmix.CrossmixStyle
 import moe.rukamori.archivetune.playback.crossmix.StyleUse
 import moe.rukamori.archivetune.ui.component.MarqueeText
+import moe.rukamori.archivetune.ui.component.YumaElasticSlider
+import moe.rukamori.archivetune.ui.component.YumaGooSwitch
 import moe.rukamori.archivetune.ui.main.LocalPlayerConnection
 import moe.rukamori.archivetune.ui.screens.audiolab.ListenToAudioTap
 import moe.rukamori.archivetune.ui.screens.settings.components.YumaSettingsScaffold
@@ -330,7 +329,7 @@ private fun FadeOptions(
     ) {
         DurationPresets.forEach { preset ->
             val isSelected = selectedInt == preset
-            val chipShape = RoundedCornerShape(12.dp)
+            val chipShape = RoundedCornerShape(SettingsDimensions.RadiusM)
             Box(
                 contentAlignment = Alignment.Center,
                 modifier = Modifier
@@ -344,7 +343,7 @@ private fun FadeOptions(
                         },
                     )
                     .yumaClickable { onDurationChange(preset.toFloat()) }
-                    .padding(vertical = 8.dp),
+                    .padding(vertical = SettingsDimensions.SpaceS),
             ) {
                 Text(
                     text = stringResource(R.string.transition_duration_seconds, preset),
@@ -358,11 +357,10 @@ private fun FadeOptions(
     }
 
     Spacer(Modifier.height(4.dp))
-    Slider(
+    YumaElasticSlider(
         value = durationSeconds,
         onValueChange = { onDurationChange(it.roundToInt().toFloat()) },
         valueRange = MinDurationSeconds..MaxDurationSeconds,
-        steps = (MaxDurationSeconds - MinDurationSeconds).toInt() - 1,
         modifier = Modifier.fillMaxWidth(),
     )
 
@@ -457,7 +455,7 @@ private fun CrossmixOptions(
             .clip(pickerShape)
             .background(MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.45f))
             .yumaClickable { showStyleSheet = true }
-            .padding(horizontal = 14.dp, vertical = 12.dp),
+            .padding(horizontal = 14.dp, vertical = SettingsDimensions.SpaceM),
     ) {
         MarqueeText(
             text = selectedStyleLabel,
@@ -498,7 +496,7 @@ private fun CrossmixOptions(
             .fillMaxWidth()
             .clip(RoundedCornerShape(14.dp))
             .background(MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.36f))
-            .padding(12.dp),
+            .padding(SettingsDimensions.SpaceM),
     ) {
         Text(
             text = stringResource(R.string.crossmix_status_title),
@@ -637,7 +635,7 @@ private fun StyleGridTile(
     onClick: () -> Unit,
 ) {
     val colors = LocalYumaColors.current
-    val tileShape = RoundedCornerShape(12.dp)
+    val tileShape = RoundedCornerShape(SettingsDimensions.RadiusM)
     val backgroundColor = if (selected) {
         MaterialTheme.colorScheme.primary.copy(alpha = 0.22f)
     } else {
@@ -712,8 +710,8 @@ private fun SegmentedOptionRow(
         label = "CrossmixSegmentedPillOffset",
     )
 
-    val barShape = RoundedCornerShape(16.dp)
-    val pillShape = RoundedCornerShape(12.dp)
+    val barShape = RoundedCornerShape(SettingsDimensions.RadiusL)
+    val pillShape = RoundedCornerShape(SettingsDimensions.RadiusM)
     val itemHeight = 40.dp
 
     Box(
@@ -727,7 +725,7 @@ private fun SegmentedOptionRow(
         BoxWithConstraints(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(4.dp),
+                .padding(SettingsDimensions.SpaceXS),
         ) {
             val tabWidth = maxWidth / options.size
 
@@ -787,7 +785,7 @@ private fun InlineSwitchRow(
         verticalAlignment = Alignment.CenterVertically,
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(12.dp))
+            .clip(RoundedCornerShape(SettingsDimensions.RadiusM))
             .yumaClickable { onCheckedChange(!checked) }
             .padding(vertical = 6.dp),
     ) {
@@ -814,29 +812,8 @@ private fun YumaSwitch(
     checked: Boolean,
     onCheckedChange: (Boolean) -> Unit,
 ) {
-    Switch(
+    YumaGooSwitch(
         checked = checked,
         onCheckedChange = onCheckedChange,
-        thumbContent = {
-            AnimatedContent(
-                targetState = checked,
-                transitionSpec = { fadeIn(tween(100)) togetherWith fadeOut(tween(100)) },
-                label = "transitionsSwitchThumb",
-            ) { isChecked ->
-                Icon(
-                    painter = painterResource(if (isChecked) R.drawable.check else R.drawable.close),
-                    contentDescription = null,
-                    modifier = Modifier.size(SwitchDefaults.IconSize),
-                )
-            }
-        },
-        colors = SwitchDefaults.colors(
-            checkedThumbColor = MaterialTheme.colorScheme.onPrimary,
-            checkedTrackColor = MaterialTheme.colorScheme.primary,
-            checkedIconColor = MaterialTheme.colorScheme.primary,
-            uncheckedThumbColor = MaterialTheme.colorScheme.onSurface,
-            uncheckedTrackColor = MaterialTheme.colorScheme.surfaceVariant,
-            uncheckedIconColor = MaterialTheme.colorScheme.surfaceVariant,
-        ),
     )
 }
