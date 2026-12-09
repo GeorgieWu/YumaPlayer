@@ -69,7 +69,6 @@ internal fun resolveSpotifySectionTitle(section: SpotifyHomeSection): String {
         title == "spotify_discover" -> stringResource(R.string.spotify_discover)
         title == "spotify_your_playlists" -> stringResource(R.string.spotify_your_playlists)
         title == "spotify_new_releases" -> stringResource(R.string.spotify_new_releases)
-        title == "spotify_recently_played_tracks" -> stringResource(R.string.recently_played)
         else -> title
     }
 }
@@ -254,7 +253,7 @@ internal fun SpotifyPlaylistSectionRow(
                     id = playlist.id,
                     title = playlist.name,
                     author = playlist.owner?.displayName?.let { Artist(it, null) },
-                    songCountText = playlist.tracks?.total?.toString(),
+                    songCountText = playlist.tracks?.total?.takeIf { it > 0 }?.toString(),
                     thumbnail = SpotifyMapper.getPlaylistThumbnail(playlist).orEmpty(),
                     playEndpoint = null,
                     shuffleEndpoint = null,

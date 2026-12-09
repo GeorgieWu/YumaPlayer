@@ -29,6 +29,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -118,7 +119,7 @@ internal fun CustomizationPage(
     val (enableLossless, onEnableLosslessChange) = moe.rukamori.archivetune.utils.rememberPreference(moe.rukamori.archivetune.constants.EnableLosslessKey, defaultValue = false)
 
     var showTokenEditor by remember { mutableStateOf(false) }
-    var showSpotifyLogin by remember { mutableStateOf(false) }
+    var showSpotifyLogin by rememberSaveable { mutableStateOf(false) }
     var showWebViewLogin by remember { mutableStateOf(false) }
 
     LaunchedEffect(isLoggedIn) {
@@ -238,12 +239,14 @@ internal fun CustomizationPage(
 
     if (showSpotifyLogin) {
         SpotifyLoginSheet(
+            uiState = spotifyState,
+            onLoginWithEmail = spotifyAccountViewModel::loginWithEmail,
+            onLoginWithPassword = spotifyAccountViewModel::loginWithPassword,
+            onSubmitOtpCode = spotifyAccountViewModel::submitOtpCode,
+            onCancelLogin = spotifyAccountViewModel::cancelLogin,
             onDismiss = { showSpotifyLogin = false },
-            onCookiesCaptured = { spDc, spKey ->
-                spotifyAccountViewModel.connectWithCookies(spDc = spDc, spKey = spKey)
-                onUseSpotifyHomeChange(true)
-                showSpotifyLogin = false
-            },
+            onLoginWithGoogle = spotifyAccountViewModel::loginWithGoogle,
+            onConnected = { onUseSpotifyHomeChange(true) },
         )
     }
 

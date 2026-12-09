@@ -24,7 +24,7 @@ import moe.rukamori.archivetune.R
 import moe.rukamori.archivetune.ui.player.player_0.buttons.PlayerAction
 import moe.rukamori.archivetune.ui.settings.SettingsDimensions
 import moe.rukamori.archivetune.ui.state.PlayerUiState
-import moe.rukamori.archivetune.ui.theme.LocalArchiveTuneFontFamily
+import moe.rukamori.archivetune.ui.theme.LocalAccentFontFamily
 import moe.rukamori.archivetune.ui.theme.LocalYumaColors
 import moe.rukamori.archivetune.ui.theme.yumaCombinedClickable
 import moe.rukamori.archivetune.ui.theme.yumaGlassCard
@@ -51,14 +51,13 @@ fun SleepTimerMenuContent(
             color = Color.White,
             fontSize = 19.sp,
             fontWeight = FontWeight.Bold,
-            fontFamily = LocalArchiveTuneFontFamily.current,
-            modifier = Modifier.padding(start = 4.dp, bottom = 24.dp)
+            modifier = Modifier.padding(start = SettingsDimensions.SpaceXS, bottom = SettingsDimensions.SpaceXL)
         )
 
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(vertical = 12.dp),
+                .padding(vertical = SettingsDimensions.SpaceM),
             horizontalArrangement = Arrangement.Center,
             verticalAlignment = Alignment.CenterVertically
         ) {
@@ -80,7 +79,7 @@ fun SleepTimerMenuContent(
                     ),
                 contentAlignment = Alignment.Center
             ) {
-                Text("-5", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Bold, fontFamily = LocalArchiveTuneFontFamily.current)
+                Text("-5", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Bold)
             }
 
             Column(
@@ -92,13 +91,12 @@ fun SleepTimerMenuContent(
                     color = Color.White,
                     fontSize = 36.sp,
                     fontWeight = FontWeight.Bold,
-                    fontFamily = LocalArchiveTuneFontFamily.current
+                    fontFamily = LocalAccentFontFamily.current
                 )
                 Text(
                     text = stringResource(R.string.minutes_unit),
                     color = Color.White.copy(alpha = SettingsDimensions.YumaRowSubtitleAlpha),
-                    fontSize = 12.sp,
-                    fontFamily = LocalArchiveTuneFontFamily.current
+                    fontSize = 12.sp
                 )
             }
 
@@ -120,7 +118,7 @@ fun SleepTimerMenuContent(
                     ),
                 contentAlignment = Alignment.Center
             ) {
-                Text("+5", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Bold, fontFamily = LocalArchiveTuneFontFamily.current)
+                Text("+5", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Bold)
             }
         }
 
@@ -141,7 +139,7 @@ fun SleepTimerMenuContent(
                     onBackClick()
                 }
                 .yumaGlassCard(
-                    shape = RoundedCornerShape(16.dp),
+                    shape = RoundedCornerShape(SettingsDimensions.RadiusL),
                     backgroundColor = actionColor,
                     borderColor = Color.Transparent,
                     strokeWidth = SettingsDimensions.GlassBorderThickness,
@@ -152,8 +150,7 @@ fun SleepTimerMenuContent(
                 text = if (isTimerActive) stringResource(R.string.stop_timer) else stringResource(R.string.start_timer),
                 color = if (isTimerActive) Color.White else (if (Color(state.vibrantColor).luminance() > 0.5f) Color.Black else Color.White),
                 fontSize = 15.sp,
-                fontWeight = FontWeight.Bold,
-                fontFamily = LocalArchiveTuneFontFamily.current
+                fontWeight = FontWeight.Bold
             )
         }
     }

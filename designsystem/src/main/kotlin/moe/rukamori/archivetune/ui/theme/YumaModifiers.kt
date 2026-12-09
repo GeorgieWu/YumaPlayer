@@ -15,12 +15,14 @@ import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -29,6 +31,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.Dp
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.combinedClickable
@@ -131,28 +134,14 @@ fun Modifier.coverBorder(
 fun Modifier.pseudoGlass(
     shape: Shape = RoundedCornerShape(SettingsDimensions.GlassCornerRadius),
     pseudoBlur: PseudoBlur = PseudoBlur.default(),
-): Modifier {
-    val specularBrush = remember {
-        Brush.verticalGradient(
-            0.0f to Color.White.copy(alpha = 0.06f),
-            0.4f to Color.Transparent,
-            1.0f to Color.Black.copy(alpha = 0.04f)
-        )
-    }
-
-    return this
-        .clip(shape)
-        .background(pseudoBlur.backgroundColor, shape)
-        .background(specularBrush, shape)
-        .glassStroke(
-            shape = shape,
-            strokeWidth = pseudoBlur.strokeWidth,
-            topAlpha = pseudoBlur.topAlpha,
-            bottomAlpha = pseudoBlur.bottomAlpha,
-            topColor = pseudoBlur.borderColor,
-            bottomColor = pseudoBlur.shadowColor
-        )
-}
+): Modifier = this
+    .clip(shape)
+    .background(pseudoBlur.backgroundColor, shape)
+    .border(
+        width = pseudoBlur.strokeWidth,
+        color = pseudoBlur.borderColor,
+        shape = shape
+    )
 
 @Composable
 fun Modifier.pseudoGlass(
@@ -205,10 +194,22 @@ fun Modifier.yumaClickable(
     val interactionSource = remember { MutableInteractionSource() }
     val disableAnimations = LocalDisableAnimations.current
     val haptics = LocalYumaHaptics.current
-    val hapticOnClick = remember(onClick, haptics) {
+    val currentOnClick by rememberUpdatedState(onClick)
+    val currentOnLongClick by rememberUpdatedState(onLongClick)
+    val currentEnabled by rememberUpdatedState(enabled)
+    val hapticOnClick = remember(haptics) {
         {
-            haptics.click()
-            onClick()
+            if (currentEnabled) {
+                haptics.click()
+                currentOnClick()
+            }
+        }
+    }
+    val resolvedOnLongClick = remember {
+        {
+            if (currentEnabled) {
+                currentOnLongClick?.invoke()
+            }
         }
     }
 
@@ -220,7 +221,7 @@ fun Modifier.yumaClickable(
                 enabled = enabled,
                 hapticFeedbackEnabled = false,
                 onClick = hapticOnClick,
-                onLongClick = onLongClick,
+                onLongClick = resolvedOnLongClick,
             )
         } else {
             this.clickable(
@@ -232,6 +233,80 @@ fun Modifier.yumaClickable(
         }
     }
 
+    val scaled = this.yumaPressScale(
+        interactionSource = interactionSource,
+        pressedScale = pressedScale,
+        immediatePress = immediatePress,
+    )
+
+    return if (onLongClick != null) {
+        scaled.combinedClickable(
+            interactionSource = interactionSource,
+            indication = null,
+            enabled = enabled,
+            hapticFeedbackEnabled = false,
+            onClick = hapticOnClick,
+            onLongClick = resolvedOnLongClick,
+        )
+    } else {
+        scaled.clickable(
+            interactionSource = interactionSource,
+            indication = null,
+            enabled = enabled,
+            onClick = hapticOnClick
+        )
+    }
+}
+
+@Composable
+fun Modifier.yumaToggleable(
+    value: Boolean,
+    enabled: Boolean = true,
+    role: Role? = Role.Switch,
+    pressedScale: Float = SettingsAnimations.PressScale,
+    immediatePress: Boolean = true,
+    onValueChange: (Boolean) -> Unit,
+): Modifier {
+    val interactionSource = remember { MutableInteractionSource() }
+    val disableAnimations = LocalDisableAnimations.current
+    val haptics = LocalYumaHaptics.current
+    val currentOnValueChange by rememberUpdatedState(onValueChange)
+    val currentEnabled by rememberUpdatedState(enabled)
+    val hapticOnValueChange = remember(haptics) {
+        { next: Boolean ->
+            if (currentEnabled) {
+                if (next) haptics.toggleOn() else haptics.toggleOff()
+                currentOnValueChange(next)
+            }
+        }
+    }
+
+    val scaled = if (disableAnimations || !enabled) {
+        this
+    } else {
+        this.yumaPressScale(
+            interactionSource = interactionSource,
+            pressedScale = pressedScale,
+            immediatePress = immediatePress,
+        )
+    }
+
+    return scaled.toggleable(
+        value = value,
+        enabled = enabled,
+        role = role,
+        interactionSource = interactionSource,
+        indication = null,
+        onValueChange = hapticOnValueChange,
+    )
+}
+
+@Composable
+private fun Modifier.yumaPressScale(
+    interactionSource: MutableInteractionSource,
+    pressedScale: Float,
+    immediatePress: Boolean,
+): Modifier {
     var isImmediatePressed by remember { mutableStateOf(false) }
     val interactionPressed by interactionSource.collectIsPressedAsState()
     val isPressed = if (immediatePress) isImmediatePressed else interactionPressed
@@ -273,27 +348,9 @@ fun Modifier.yumaClickable(
         this
     }
 
-    val scaled = pressModifier.graphicsLayer {
+    return pressModifier.graphicsLayer {
         scaleX = scale
         scaleY = scale
-    }
-
-    return if (onLongClick != null) {
-        scaled.combinedClickable(
-            interactionSource = interactionSource,
-            indication = null,
-            enabled = true,
-            hapticFeedbackEnabled = false,
-            onClick = hapticOnClick,
-            onLongClick = onLongClick,
-        )
-    } else {
-        scaled.clickable(
-            interactionSource = interactionSource,
-            indication = null,
-            enabled = true,
-            onClick = hapticOnClick
-        )
     }
 }
 

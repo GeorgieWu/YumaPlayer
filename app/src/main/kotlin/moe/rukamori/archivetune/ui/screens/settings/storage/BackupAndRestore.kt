@@ -292,11 +292,13 @@ fun BackupAndRestore(
 
     if (showSpotifyLogin) {
         SpotifyLoginSheet(
+            uiState = spotifyState,
+            onLoginWithEmail = spotifyAccountViewModel::loginWithEmail,
+            onLoginWithPassword = spotifyAccountViewModel::loginWithPassword,
+            onSubmitOtpCode = spotifyAccountViewModel::submitOtpCode,
+            onCancelLogin = spotifyAccountViewModel::cancelLogin,
             onDismiss = { showSpotifyLogin = false },
-            onCookiesCaptured = { spDc, spKey ->
-                showSpotifyLogin = false
-                spotifyAccountViewModel.connectWithCookies(spDc = spDc, spKey = spKey)
-            },
+            onLoginWithGoogle = spotifyAccountViewModel::loginWithGoogle,
         )
     }
 
