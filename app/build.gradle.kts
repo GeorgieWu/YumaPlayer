@@ -46,7 +46,7 @@ val hasReleaseSigningConfig =
 val isCanary = findProperty("canary")?.toString()?.toBoolean() == true
 
 android {
-    namespace = "moe.rukamori.archivetune"
+    namespace = "re.muwmix.yuma"
     compileSdk = 37
 
     defaultConfig {
@@ -343,8 +343,6 @@ implementation(libs.androidx.foundation.layout)
 
     implementation(libs.shimmer)
     implementation(libs.lottie.compose)
-    implementation(libs.haze)
-    implementation(libs.haze.blur)
     implementation(libs.graphics.shapes)
 
     implementation(libs.google.material)
