@@ -27,7 +27,15 @@ class UpdateSourceTest {
         assertTrue(upstream.isAutoInstallReleaseReady(null))
     }
 
-    private val fork = UpdateSource(isFork = true)
+    private val fork = UpdateSource(isFork = true, applicationId = "com.apple.android.music")
+
+    @Test
+    fun `only releases for the installed package are offered even when older packages have higher codes`() {
+        val matching = release("1.2.0-fork.100004301")
+        val legacy = release("1.2.0-fork.100004401", "fork-v")
+        val other = release("1.2.0-fork.100004501", "fork-re.muwmix.yumaplayer-v")
+        assertEquals(listOf(matching), fork.forkReleases(listOf(legacy, other, matching)))
+    }
 
     @Test
     fun `fork uses one repository for all saved channels and ci-build history`() {
@@ -103,8 +111,8 @@ class UpdateSourceTest {
         assertTrue(fork.forkReleases(listOf(missingAsset)).isEmpty())
     }
 
-    private fun release(version: String): ReleaseInfo {
-        val tag = "fork-v$version"
+    private fun release(version: String, prefix: String = "fork-com.apple.android.music-v"): ReleaseInfo {
+        val tag = "$prefix$version"
         return ReleaseInfo(
             tagName = tag,
             name = "YumaPlayer fork $version",

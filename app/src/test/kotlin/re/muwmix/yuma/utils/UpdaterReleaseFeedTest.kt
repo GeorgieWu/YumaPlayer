@@ -9,7 +9,7 @@ import org.junit.Assume.assumeFalse
 import org.junit.Test
 
 class UpdaterReleaseFeedTest {
-    private val fork = UpdateSource(isFork = true)
+    private val fork = UpdateSource(isFork = true, applicationId = "com.apple.android.music")
     private val apk = "app-${BuildConfig.DISTRIBUTION}-${BuildConfig.DEVICE}-${BuildConfig.ARCHITECTURE}-release.apk"
 
     @Test
@@ -21,7 +21,7 @@ class UpdaterReleaseFeedTest {
             val latest = releases.first()
             assertEquals("1.2.0-RC.1-fork.100004301", Updater.getReleaseVersionName(latest))
             assertEquals(
-                "https://github.com/GeorgieWu/YumaPlayer/releases/download/fork-v1.2.0-RC.1-fork.100004301/$apk",
+                "https://github.com/GeorgieWu/YumaPlayer/releases/download/fork-com.apple.android.music-v1.2.0-RC.1-fork.100004301/$apk",
                 latest.downloadUrl,
             )
             assertTrue(latest.prerelease)
@@ -39,7 +39,7 @@ class UpdaterReleaseFeedTest {
         )
         val json = JSONArray().put(draft).put(noApk).put(wrongVariant).put(oldCache).put(release(100004301)).toString()
         val selected = Updater.parseReleasesJson(json, updateSource = fork)
-        assertEquals(listOf("fork-v1.2.0-RC.1-fork.100004301"), selected.map { it.tagName })
+        assertEquals(listOf("fork-com.apple.android.music-v1.2.0-RC.1-fork.100004301"), selected.map { it.tagName })
     }
 
     @Test
@@ -63,7 +63,7 @@ class UpdaterReleaseFeedTest {
 
     private fun release(code: Int, assetName: String = apk): JSONObject {
         val version = "1.2.0-RC.1-fork.$code"
-        val tag = "fork-v$version"
+        val tag = "fork-com.apple.android.music-v$version"
         return JSONObject().apply {
             put("tag_name", tag)
             put("name", "YumaPlayer fork $version")

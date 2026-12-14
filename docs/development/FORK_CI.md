@@ -4,6 +4,12 @@ Push to `ci-build` to build and publish one signed **GMS mobile arm64 Release AP
 in `GeorgieWu/YumaPlayer`. The workflow also supports manual runs with `ci-build`
 selected. Download the APK from the run's artifact or its GitHub prerelease.
 
+Both triggers build YumaPlayer with the Android application ID
+`com.apple.android.music`. No workflow input is needed. The app name, icon,
+Kotlin namespace and signing key stay with YumaPlayer. This APK cannot coexist
+with the official Apple Music installation or replace it with a different signature.
+It installs separately from `re.muwmix.yumaplayer` and has its own app data.
+
 ## Configure signing once
 
 Add these repository Actions secrets, using the same release key for every build:
@@ -36,6 +42,8 @@ The only build task is `:app:assembleGmsMobileArm64Release`, with:
   `arm64-v8a` in Gradle configuration. It also enables the fork update source.
 - `-PforkVersionCode=<code>`: sets the installable version code and appends
   `-fork.<code>` to the upstream version name.
+- `-PyumaApplicationId=<id>` uses the workflow's `APPLICATION_ID` for the APK.
+  Regular local builds still default to `re.muwmix.yumaplayer`.
 
 The version code is `100000000 + GITHUB_RUN_NUMBER * 100 + GITHUB_RUN_ATTEMPT`,
 continuing the fork's existing numbering. Rerunning a build gets a new version;
@@ -44,18 +52,20 @@ the same path to preserve its run-number sequence.
 
 The output is
 `app/build/outputs/apk/gmsMobileArm64/release/app-gms-mobile-arm64-release.apk`.
-Actions retains the uncompressed APK artifact for 14 days. The prerelease tag is
-`fork-v<versionName>`; release notes link to the source commit and workflow run.
+Actions retains the uncompressed APK artifact for 14 days. Before publishing a
+prerelease, the workflow checks the application ID in Gradle's output metadata.
+The tag is `fork-<applicationId>-v<versionName>`. Release notes include the
+application ID and links to the source commit and workflow run.
 Only the APK is uploaded. The workflow does not scan APK contents, run extra
 signature checks, or rebuild for reproducibility checks.
 
 ## Update installed fork builds
 
 Fork CI builds check and download updates from `GeorgieWu/YumaPlayer`. Install
-the first APK containing this change manually from the fork's Releases page;
-older installed APKs still check the upstream repository.
+the first build with the new package manually from the fork's Releases page.
+Older installations that look for `fork-v` tags ignore these builds.
 
-The updater accepts the workflow's `fork-v<versionName>` prereleases with a
+The updater accepts only `fork-<installedApplicationId>-v<versionName>` prereleases with a
 matching APK asset and orders them by the numeric `-fork.<code>` suffix. It
 offers only higher codes, even when the upstream version name changes. It uses
 the selected release's asset URL rather than GitHub's stable-only `/latest`

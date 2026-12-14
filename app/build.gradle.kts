@@ -146,8 +146,8 @@ android {
         buildConfigField("String", "NIGHTLY_BUILD_HASH", "\"$nightlyBuildHash\"")
         buildConfigField("String", "DISTRIBUTION", "\"gms\"")
         buildConfigField("boolean", "FORK_UPDATES", forkCi.toString())
-        // Published APKs cannot update a local build with a different installation ID.
-        buildConfigField("boolean", "UPDATER_AVAILABLE", (yumaApplicationId == defaultYumaId).toString())
+        // Fork CI publishes a separate release feed for its installation ID.
+        buildConfigField("boolean", "UPDATER_AVAILABLE", (forkCi || yumaApplicationId == defaultYumaId).toString())
 
         ndk {
             abiFilters += if (forkCi) listOf("arm64-v8a") else listOf("arm64-v8a", "armeabi-v7a", "x86_64")

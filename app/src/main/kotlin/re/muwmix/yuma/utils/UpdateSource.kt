@@ -1,8 +1,11 @@
 package re.muwmix.yuma.utils
 
+import re.muwmix.yuma.BuildConfig
 import re.muwmix.yuma.constants.UpdateChannel
 
-internal class UpdateSource(val isFork: Boolean) {
+internal class UpdateSource(val isFork: Boolean, applicationId: String = BuildConfig.APPLICATION_ID) {
+    private val tagPrefix = "fork-$applicationId-v"
+
     fun effectiveChannel(savedChannel: UpdateChannel): UpdateChannel =
         if (isFork) UpdateChannel.STABLE else savedChannel
 
@@ -52,7 +55,7 @@ internal class UpdateSource(val isFork: Boolean) {
     fun forkReleases(releases: List<ReleaseInfo>): List<ReleaseInfo> =
         releases.mapNotNull { release ->
             val code = forkVersionCode(release.tagName) ?: return@mapNotNull null
-            if (!release.tagName.startsWith("fork-v") ||
+            if (!release.tagName.startsWith(tagPrefix) ||
                 release.downloadUrl?.startsWith("${releasesUrl()}/download/${release.tagName}/") != true
             ) {
                 return@mapNotNull null
