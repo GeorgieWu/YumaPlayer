@@ -21,6 +21,10 @@ import io.mockk.mockkObject
 import io.mockk.mockkStatic
 import io.mockk.unmockkAll
 import io.mockk.verify
+import kotlinx.coroutines.job
+import kotlinx.coroutines.joinAll
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import re.muwmix.yuma.constants.PlaybackSource
 import re.muwmix.yuma.db.MusicDatabase
 import re.muwmix.yuma.db.entities.FormatEntity
@@ -70,7 +74,7 @@ class SourceIsolatedPolicyTest {
         mockkStatic(SystemClock::class)
         every { SystemClock.elapsedRealtime() } returns 1000L
         mockkObject(YouTube)
-        every { YouTube.currentPlaybackAuthState() } returns mockk { every { fingerprint } returns "auth_fp" }
+        every { YouTube.currentPlaybackAuthState() } returns mockk { every { streamCacheFingerprint } returns "auth_fp" }
         mockkStatic("re.muwmix.yuma.playback.resolvers.YtPlaybackResolverKt")
         mockkStatic("re.muwmix.yuma.playback.resolvers.FlacPlaybackResolverKt")
         every { Uri.parse(any()) } answers {
@@ -173,6 +177,10 @@ class SourceIsolatedPolicyTest {
             streamUrl = flacStream,
         )
         assertEquals(flacStreamCacheKey(mediaId), flacSpec.key)
+        // FLAC format persistence runs on Dispatchers.IO even with an unconfined service scope.
+        runBlocking {
+            withTimeout(5_000) { service.scope.coroutineContext.job.children.toList().joinAll() }
+        }
         val savedFlac = savedFormats.lastOrNull { it.id.endsWith(PlaybackSource.FLAC.name) }
         assertNotNull(savedFlac)
         assertEquals("${mediaId}_FLAC", savedFlac?.id)
