@@ -1,0 +1,327 @@
+/*
+ * YumaPlayer (2026) | Original work by MuwMix / GPL-3.0 License
+ */
+
+package re.muwmix.yuma.ui.scaffold
+
+import android.content.Intent
+import android.net.Uri
+import androidx.activity.ComponentActivity
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.LocalContentColor
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.contentColorFor
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.unit.dp
+import androidx.navigation.NavHostController
+import com.valentinilk.shimmer.LocalShimmerTheme
+import re.muwmix.yuma.LocalAnimationsDisabled
+import re.muwmix.yuma.LocalBlurDisabled
+import re.muwmix.yuma.LocalMarqueeEnabled
+import re.muwmix.yuma.LocalPlayerAwareWindowInsets
+import re.muwmix.yuma.constants.CropThumbnailToSquareKey
+import re.muwmix.yuma.constants.DisableBlurKey
+import re.muwmix.yuma.constants.HomeBackgroundStyle
+import re.muwmix.yuma.constants.SearchSource
+import re.muwmix.yuma.constants.SwipeToSongKey
+import re.muwmix.yuma.constants.UpdateChannel
+import re.muwmix.yuma.db.MusicDatabase
+import re.muwmix.yuma.download.DownloadUtil
+import re.muwmix.yuma.home.effects.HomeBackgroundSettings
+import re.muwmix.yuma.home.effects.LocalHomeBackgroundStyle
+import re.muwmix.yuma.home.effects.ScreenBackground
+import re.muwmix.yuma.playback.PlayerConnection
+import re.muwmix.yuma.ui.PlayerViewModel
+import re.muwmix.yuma.ui.component.BottomSheetPageState
+import re.muwmix.yuma.ui.component.LocalBottomSheetPageState
+import re.muwmix.yuma.ui.component.LocalMenuState
+import re.muwmix.yuma.ui.component.MenuState
+import re.muwmix.yuma.ui.component.glass.GlassConfig
+import re.muwmix.yuma.ui.component.glass.LocalGlassConfig
+import re.muwmix.yuma.ui.component.glass.LocalGlassState
+import re.muwmix.yuma.ui.settings.SettingsDimensions
+import re.muwmix.yuma.utils.rememberPreference
+import re.muwmix.yuma.ui.component.shimmer.ShimmerTheme
+import re.muwmix.yuma.ui.component.splash.SplashConfig
+import re.muwmix.yuma.ui.component.splash.SplashOverlay
+import re.muwmix.yuma.ui.haptics.LocalYumaHaptics
+import re.muwmix.yuma.ui.main.LocalCropThumbnailToSquare
+import re.muwmix.yuma.ui.main.LocalDatabase
+import re.muwmix.yuma.ui.main.LocalDownloadUtil
+import re.muwmix.yuma.ui.main.LocalPlayerConnection
+import re.muwmix.yuma.ui.main.LocalPureBlack
+import re.muwmix.yuma.ui.main.LocalSnackbarHostState
+import re.muwmix.yuma.ui.main.LocalSwipeToSong
+import re.muwmix.yuma.ui.main.LocalSyncUtils
+import re.muwmix.yuma.ui.player.host.PlayerOverlayHost
+import re.muwmix.yuma.ui.screens.login.LOGIN_ROUTE
+import re.muwmix.yuma.ui.system.SystemBarController
+import re.muwmix.yuma.ui.system.rememberBarScrollVisibility
+import re.muwmix.yuma.ui.theme.LocalScrollCurveSpec
+import re.muwmix.yuma.ui.theme.LocalScrollCurveViewport
+import re.muwmix.yuma.ui.theme.ScrollCurveSpec
+import re.muwmix.yuma.ui.theme.rememberScrollCurveViewport
+import re.muwmix.yuma.ui.theme.scrollCurveViewport
+import re.muwmix.yuma.ui.utils.LocalAppContentObscured
+import re.muwmix.yuma.ui.utils.LocalGlobalVisibility
+import re.muwmix.yuma.ui.utils.LocalPlayerIsExpanded
+import re.muwmix.yuma.utils.SyncUtils
+
+@Composable
+fun ScaffoldShell(
+    activity: ComponentActivity,
+    navController: NavHostController,
+    database: MusicDatabase,
+    downloadUtil: DownloadUtil,
+    syncUtils: SyncUtils,
+    playerConnection: PlayerConnection?,
+    systemBarController: SystemBarController,
+    playerViewModel: PlayerViewModel,
+    bottomSheetPageState: BottomSheetPageState,
+    menuState: MenuState,
+    updateChannel: UpdateChannel,
+    isHomeScreenVisible: Boolean,
+    playerExpansionFraction: () -> Float = { 0f },
+    onExpansionFraction: (() -> Float) -> Unit,
+    disableAnimations: Boolean,
+    marqueeEnabled: Boolean = true,
+    scrollCurveEnabled: Boolean = true,
+    splashEnabled: Boolean,
+    useDarkTheme: Boolean,
+    pureBlack: Boolean,
+    hasAmbientCanvas: Boolean = false,
+    homeBackgroundStyle: HomeBackgroundStyle,
+    homeBackgroundParallaxEnabled: Boolean,
+    homeBackgroundParallaxStrength: Float,
+    homeBackgroundBrightness: Float,
+    contentAlpha: () -> Float,
+    contentMounted: Boolean,
+    contentVisible: Boolean,
+    onPrewarmStart: () -> Unit,
+    onBurstStart: () -> Unit,
+    splashDone: Boolean,
+    onSplashDismiss: () -> Unit,
+    pendingIntent: Intent?,
+    onClearPendingIntent: () -> Unit,
+    pendingBackupRestoreUri: Uri?,
+    onClearPendingBackupRestoreUri: () -> Unit,
+    aodModeLaunchRequestCount: Int,
+    onResetAodLaunchRequestCount: () -> Unit,
+    onHandleIntent: (Intent?, NavHostController) -> Unit,
+) {
+    val rootBackgroundColor = when {
+        hasAmbientCanvas -> Color.Transparent
+        pureBlack -> Color.Black
+        else -> MaterialTheme.colorScheme.surface
+    }
+    BoxWithConstraints(
+        modifier = Modifier.fillMaxSize().background(rootBackgroundColor),
+    ) {
+        val appState = rememberScaffoldAppState(
+            activity = activity,
+            navController = navController,
+            playerViewModel = playerViewModel,
+            updateChannel = updateChannel,
+            maxHeight = maxHeight,
+            pendingIntent = pendingIntent,
+            onClearPendingIntent = onClearPendingIntent,
+            onHandleIntent = onHandleIntent,
+        )
+
+        val isAppContentObscuredState = remember(playerExpansionFraction) {
+            derivedStateOf { playerExpansionFraction() >= 0.99f }
+        }
+
+        // Keep the embedded login WebView out of both main and search glass captures.
+        val isLoginScreen = appState.currentRoute?.substringBefore('?') == LOGIN_ROUTE
+        val scaffoldGlassState = rememberScaffoldGlassState(
+            blurNavBar = appState.blurNavBar,
+            captureEnabled = !isLoginScreen,
+        )
+        val (disableBlur) = rememberPreference(DisableBlurKey, false)
+        val (swipeToSongEnabled) = rememberPreference(SwipeToSongKey, false)
+        val (cropThumbnailToSquare) = rememberPreference(CropThumbnailToSquareKey, false)
+        val glassConfig = remember(disableBlur, appState.blurRadius, disableAnimations) {
+            GlassConfig(
+                disableBlur = disableBlur,
+                blurStrengthPx = (appState.blurRadius / SettingsDimensions.BlurRadiusDefault) * 25f,
+                enableProgressiveBlur = !disableAnimations,
+            )
+        }
+
+        val snackbarHostState = remember { SnackbarHostState() }
+        val scrollCurveSpec = remember(scrollCurveEnabled) { ScrollCurveSpec(enabled = scrollCurveEnabled) }
+        val scrollCurveViewport = rememberScrollCurveViewport()
+
+        CompositionLocalProvider(
+            LocalYumaHaptics provides appState.yumaHaptics,
+            LocalHapticFeedback provides appState.customHaptic,
+            LocalAnimationsDisabled provides disableAnimations,
+            LocalPureBlack provides pureBlack,
+            LocalSwipeToSong provides swipeToSongEnabled,
+            LocalCropThumbnailToSquare provides cropThumbnailToSquare,
+            LocalBlurDisabled provides (scaffoldGlassState.effectiveGlassState == null),
+            LocalGlassConfig provides glassConfig,
+            LocalMarqueeEnabled provides marqueeEnabled,
+            LocalScrollCurveSpec provides scrollCurveSpec,
+            LocalScrollCurveViewport provides scrollCurveViewport,
+            LocalHomeBackgroundStyle provides HomeBackgroundSettings(homeBackgroundStyle, homeBackgroundParallaxEnabled, homeBackgroundParallaxStrength, homeBackgroundBrightness),
+            LocalDatabase provides database,
+            LocalContentColor provides if (pureBlack) Color.White else contentColorFor(MaterialTheme.colorScheme.surface),
+            LocalPlayerConnection provides playerConnection,
+            LocalPlayerAwareWindowInsets provides appState.playerAwareWindowInsets,
+            LocalDownloadUtil provides downloadUtil,
+            LocalShimmerTheme provides ShimmerTheme,
+            LocalSyncUtils provides syncUtils,
+            LocalSnackbarHostState provides snackbarHostState,
+            LocalBottomSheetPageState provides bottomSheetPageState,
+            LocalMenuState provides menuState,
+            LocalGlobalVisibility provides isHomeScreenVisible,
+            LocalPlayerIsExpanded provides appState.playerBottomSheetState.isExpanded,
+            LocalAppContentObscured provides isAppContentObscuredState,
+        ) {
+            ScreenBackground(
+                isVisible = LocalGlobalVisibility.current && contentVisible && !LocalAppContentObscured.current.value,
+                modifier = Modifier.fillMaxSize(),
+            )
+            if (contentMounted || !splashEnabled) {
+                Row(
+                    modifier = Modifier
+                        .graphicsLayer {
+                            val alphaValue = contentAlpha()
+                            alpha = alphaValue
+                            translationY = (1f - alphaValue) * SplashConfig.Reveal.RISE_DP.dp.toPx()
+                            compositingStrategy = CompositingStrategy.ModulateAlpha
+                        }
+                        .pointerInput(contentVisible) {
+                            if (!contentVisible) {
+                                awaitPointerEventScope {
+                                    while (true) awaitPointerEvent().changes.forEach { it.consume() }
+                                }
+                            }
+                        },
+                ) {
+                    val barScrollVisibility = rememberBarScrollVisibility()
+
+                    ScaffoldNavigationRailChrome(
+                        appState = appState,
+                        glassState = scaffoldGlassState.effectiveGlassState,
+                        disableAnimations = disableAnimations,
+                        pureBlack = pureBlack,
+                    )
+
+                    Box(
+                        modifier = Modifier.fillMaxSize().nestedScroll(barScrollVisibility.nestedScrollConnection),
+                    ) {
+                        ScaffoldChrome(
+                            appState = appState,
+                            navController = navController,
+                            scaffoldGlassState = scaffoldGlassState,
+                            pureBlack = pureBlack,
+                            splashDone = splashDone,
+                            disableAnimations = disableAnimations,
+                        ) {
+                            val snackbarHostState = remember { SnackbarHostState() }
+
+        CompositionLocalProvider(LocalGlassState provides scaffoldGlassState.effectiveGlassState) {
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxSize()
+                                        .scrollCurveViewport(scrollCurveViewport),
+                                ) {
+                                    ScaffoldBody(
+                                        navController = navController,
+                                        appState = appState,
+                                        scaffoldGlassState = scaffoldGlassState,
+                                        updateChannel = updateChannel,
+                                        playerExpansionFraction = playerExpansionFraction,
+                                    )
+                                }
+                            }
+                        }
+
+                        PlayerOverlayHost(
+                            modifier = Modifier.fillMaxSize(),
+                            navController = navController,
+                            sheetState = appState.playerBottomSheetState,
+                            shouldShowNav = appState.shouldShowNavigationBar,
+                            isYearInMusic = appState.isYearInMusicScreen,
+                            useRail = appState.useRail,
+                            glassState = scaffoldGlassState.effectiveGlassState,
+                            blurRadius = appState.blurRadius,
+                            pureBlack = pureBlack,
+                            playerViewModel = playerViewModel,
+                            blurNavBar = appState.blurNavBar,
+                            homeViewModel = appState.homeViewModel,
+                            systemBarController = systemBarController,
+                            window = activity.window,
+                            aodModeLaunchRequestCount = aodModeLaunchRequestCount,
+                            onResetAodLaunchRequestCount = onResetAodLaunchRequestCount,
+                            useDarkTheme = useDarkTheme,
+                            shouldShowHomeShuffleButton = appState.shouldShowHomeShuffleButton,
+                            navigationItems = appState.navigationItems,
+                            navBackStackEntry = appState.navBackStackEntry,
+                            handlePrimaryNavigationClick = appState.handlePrimaryNavigationClick,
+                            onSearchItemDoubleClick = {
+                                appState.searchState.onSearchSourceChange(SearchSource.ONLINE)
+                                appState.searchState.openSearch()
+                            },
+                            disableAnimations = disableAnimations,
+                            navVisibleHeight = appState.navVisibleHeight,
+                            floatingToolbarBottomPadding = appState.floatingToolbarBottomPadding,
+                            onExpansionFraction = onExpansionFraction,
+                            scrollVisibilityFactor = barScrollVisibility.scrollVisibilityFactor,
+                        )
+
+                        GlobalDialogsHost(
+                            navController = navController,
+                            networkBannerState = appState.networkBannerState,
+                            pendingBackupRestoreUri = pendingBackupRestoreUri,
+                            onDismissBackupRestore = onClearPendingBackupRestoreUri,
+                            splashDone = splashDone,
+                            shouldShowTopBar = appState.shouldShowTopBar,
+                            topInset = appState.topInset,
+                            updateChannel = updateChannel,
+                            coroutineScope = appState.coroutineScope,
+                        )
+
+                        SnackbarHost(
+                            hostState = snackbarHostState,
+                            modifier = Modifier
+                                .align(Alignment.BottomCenter)
+                                .navigationBarsPadding()
+                                .padding(bottom = 16.dp),
+                        )
+                    }
+                }
+            }
+            if (splashEnabled) {
+                SplashOverlay(
+                    isDark = useDarkTheme,
+                    onBurstStart = onBurstStart,
+                    onPrewarmStart = onPrewarmStart,
+                    onDismiss = onSplashDismiss,
+                )
+            }
+        }
+    }
+}

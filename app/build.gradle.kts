@@ -1,3 +1,4 @@
+import com.android.build.api.variant.ResValue
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 import java.util.Properties
 
@@ -57,12 +58,22 @@ if (forkCi) {
     require(hasReleaseSigningConfig) { "Fork CI requires the configured release signing key" }
 }
 
+val defaultYumaId = "re.muwmix.yumaplayer"
+val yumaApplicationId = (
+    providers.gradleProperty("yumaApplicationId").orNull
+        ?: localProperties.getProperty("yumaApplicationId")
+        ?: defaultYumaId
+    ).trim()
+require(yumaApplicationId.matches(Regex("""[a-zA-Z][a-zA-Z0-9_]*(\.[a-zA-Z][a-zA-Z0-9_]*)+"""))) {
+    "Invalid yumaApplicationId. Use a dotted Android application ID such as org.example.player."
+}
+
 android {
-    namespace = "moe.rukamori.archivetune"
+    namespace = "re.muwmix.yuma"
     compileSdk = 37
 
     defaultConfig {
-    applicationId = "re.muwmix.yumaplayer"
+        applicationId = yumaApplicationId
         minSdk = 26
         targetSdk = 37
         versionCode = 9
@@ -134,8 +145,9 @@ android {
                 ).trim()
         buildConfigField("String", "NIGHTLY_BUILD_HASH", "\"$nightlyBuildHash\"")
         buildConfigField("String", "DISTRIBUTION", "\"gms\"")
-        buildConfigField("boolean", "UPDATER_AVAILABLE", "true")
         buildConfigField("boolean", "FORK_UPDATES", forkCi.toString())
+        // Published APKs cannot update a local build with a different installation ID.
+        buildConfigField("boolean", "UPDATER_AVAILABLE", (yumaApplicationId == defaultYumaId).toString())
 
         ndk {
             abiFilters += if (forkCi) listOf("arm64-v8a") else listOf("arm64-v8a", "armeabi-v7a", "x86_64")
@@ -155,7 +167,6 @@ android {
             dimension = "distribution"
             isDefault = true
             buildConfigField("String", "DISTRIBUTION", "\"gms\"")
-            buildConfigField("boolean", "UPDATER_AVAILABLE", "true")
             buildConfigField("String", "DISCORD_APPLICATION_ID", "\"$discordApplicationId\"")
             buildConfigField("long", "DISCORD_APPLICATION_ID_LONG", "${discordApplicationIdLong}L")
             buildConfigField("String", "DISCORD_REDIRECT_SCHEME", "\"$discordRedirectScheme\"")
@@ -164,7 +175,6 @@ android {
         create("foss") {
             dimension = "distribution"
             buildConfigField("String", "DISTRIBUTION", "\"foss\"")
-            buildConfigField("boolean", "UPDATER_AVAILABLE", "true")
             buildConfigField("String", "DISCORD_APPLICATION_ID", "\"$discordApplicationId\"")
             buildConfigField("long", "DISCORD_APPLICATION_ID_LONG", "${discordApplicationIdLong}L")
             buildConfigField("String", "DISCORD_REDIRECT_SCHEME", "\"$discordRedirectScheme\"")
@@ -262,6 +272,7 @@ android {
     }
 
     buildFeatures {
+        resValues = true
         compose = true
         buildConfig = true
         prefab = true
@@ -361,8 +372,6 @@ implementation(libs.androidx.foundation.layout)
 
     implementation(libs.shimmer)
     implementation(libs.lottie.compose)
-    implementation(libs.haze)
-    implementation(libs.haze.blur)
     implementation(libs.graphics.shapes)
 
     implementation(libs.google.material)
@@ -447,6 +456,12 @@ androidComponents {
                 listOf("distribution" to "gms", "device" to "mobile", "abi" to "arm64"),
             )
         }
+    }
+    onVariants(selector().all()) { variant ->
+        variant.resValues.put(
+            variant.makeResValueKey("string", "shortcut_target_package"),
+            variant.applicationId.map { ResValue(it, "Installed package for launcher shortcuts") },
+        )
     }
 }
 
