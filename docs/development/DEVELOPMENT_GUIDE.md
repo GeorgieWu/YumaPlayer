@@ -172,3 +172,21 @@ fork feature branch ┘
 4. Do not merge `ci-build` back into `main`. If a build exposes an application bug, fix it on `main` and merge forward again.
 
 Here `origin` is the upstream `MuwMx/YumaPlayer` repository and `georgiewu` is the fork remote. Review the local result before explicitly pushing the intended branches. On `ci-build`, `docs/development/FORK_CI.md` describes signing and publication.
+
+## 7. Choose an installation ID for a local APK
+
+Use a Gradle property for a single build. For example, in PowerShell run
+
+```powershell
+.\gradlew.bat :app:assembleGmsMobileArm64Release "-PyumaApplicationId=org.example.player"
+```
+
+To reuse an ID on one build machine, set `yumaApplicationId=org.example.player`
+in the untracked root `local.properties`. The command-line value takes precedence.
+Omit both to restore `re.muwmix.yumaplayer`. Debug and canary builds still add
+their usual suffixes. The Kotlin namespace stays `re.muwmix.yuma`.
+
+Each installation ID has separate app data. Android requires a compatible
+signing key to update an existing installation with the same ID. A custom ID
+disables the built-in updater because published APKs use the default ID.
+Build future updates with the same ID and signing key.
