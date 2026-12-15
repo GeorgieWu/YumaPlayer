@@ -21,10 +21,9 @@ import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.OutlinedTextField
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.OutlinedTextFieldDefaults
-import androidx.compose.material3.Switch
-import androidx.compose.material3.SwitchDefaults
+import re.muwmix.yuma.ui.component.YumaTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -43,6 +42,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import re.muwmix.yuma.R
+import re.muwmix.yuma.ui.component.YumaGooSwitch
 import re.muwmix.yuma.ui.component.YumaDropdownMenu
 import re.muwmix.yuma.ui.component.YumaDropdownMenuItem
 import re.muwmix.yuma.constants.AiApiKeyKey
@@ -139,13 +139,10 @@ internal fun LyricsMenuTranslate(
                         fontSize = 14.sp,
                         modifier = Modifier.weight(1f)
                     )
-                    Switch(
+                    YumaGooSwitch(
                         checked = useAi,
                         onCheckedChange = { useAi = it },
-                        colors = SwitchDefaults.colors(
-                            checkedThumbColor = Color(state.vibrantColor),
-                            checkedTrackColor = Color(state.vibrantColor).copy(alpha = 0.5f)
-                        )
+                        checkedTrackColor = Color(state.vibrantColor),
                     )
                 }
             }
@@ -158,10 +155,11 @@ internal fun LyricsMenuTranslate(
             )
 
             Box(modifier = Modifier.fillMaxWidth()) {
-                OutlinedTextField(
+                YumaTextField(
                     value = selectedLang?.name ?: stringResource(R.string.select_language),
                     onValueChange = {},
                     readOnly = true,
+                    shape = RoundedCornerShape(14.dp),
                     trailingIcon = {
                         IconButton(onClick = { langExpanded = true }) {
                             Icon(
@@ -178,6 +176,8 @@ internal fun LyricsMenuTranslate(
                     colors = OutlinedTextFieldDefaults.colors(
                         focusedBorderColor = Color(state.vibrantColor),
                         unfocusedBorderColor = Color.White.copy(alpha = 0.2f),
+                        focusedContainerColor = Color.White.copy(alpha = 0.06f),
+                        unfocusedContainerColor = Color.White.copy(alpha = 0.06f),
                     )
                 )
 

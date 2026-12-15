@@ -199,6 +199,7 @@ object YouTube : YouTubeSearchFacade by SearchClient, YouTubePlayerFacade by Pla
     suspend fun accountChannels(): Result<List<AccountChannel>> = AuthSessionStore.accountChannels()
     suspend fun accountChannels(authState: PlaybackAuthState): Result<List<AccountChannel>> = AuthSessionStore.accountChannels(authState)
     suspend fun accountDataSyncId(authState: PlaybackAuthState = currentPlaybackAuthState()): Result<String> = AuthSessionStore.accountDataSyncId(authState)
+    suspend fun accountBanner(channelHandle: String): Result<String?> = AuthSessionStore.accountBanner(channelHandle)
 
     fun updatePlaybackAuthState(transform: (PlaybackAuthState) -> PlaybackAuthState) = AuthSessionStore.updateAuthState(transform)
 

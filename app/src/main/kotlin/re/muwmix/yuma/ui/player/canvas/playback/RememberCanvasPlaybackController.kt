@@ -39,7 +39,6 @@ internal fun rememberCanvasPlaybackController(
     onReadyChange: (Boolean) -> Unit = {},
 ): CanvasPlaybackController {
     val currentOnReadyChange by rememberUpdatedState(onReadyChange)
-    val currentIsPlaying by rememberUpdatedState(isPlaying)
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
     val lifecycleState by lifecycleOwner.lifecycle.currentStateAsState()
@@ -138,6 +137,7 @@ internal fun rememberCanvasPlaybackController(
         )
     }
 
+    val currentIsPlaying by rememberUpdatedState(isPlaying)
     DisposableEffect(controller, primary, fallback) {
         val detach =
             controller.attachListener(

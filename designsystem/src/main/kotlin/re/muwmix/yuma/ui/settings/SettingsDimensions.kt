@@ -77,10 +77,10 @@ object SettingsDimensions {
 
     // -- Segmented groups (settings list) ----------------------------------
     val SegmentedGroupHorizontalPadding = 16.dp
-    val SegmentedItemGap = 1.5.dp
+    val SegmentedItemGap = 3.dp
     val SegmentGap = SegmentedItemGap
     val SegmentedCornerLarge = 22.dp
-    val SegmentedCornerSmall = 5.dp
+    val SegmentedCornerSmall = 6.dp
     val SegmentedItemMinHeight = 72.dp
     val SegmentedItemPaddingHorizontal = 18.dp
     val SegmentedItemPaddingVertical = 12.dp
@@ -144,7 +144,7 @@ object SettingsDimensions {
 
     // -- Yuma glass preferences --------------------------------------------
     val GlassCornerRadius = 18.dp
-    val GlassBorderThickness = 0.dp
+    val GlassBorderThickness = 0.7.dp
     val CoverBorderThickness = 1.dp
     const val CoverBorderAlpha = 0.14f
     val GlassStartColor = Color(0x1AFFFFFF)
@@ -241,12 +241,18 @@ object SettingsDimensions {
     const val SliderDisabledAlpha = 0.38f
 
     // -- Dialog (YDS) ------------------------------------------------------
-    val DialogCornerRadius = 28.dp
+    val DialogCornerRadius = 22.dp
     val DialogMaxWidth = 320.dp
     val DialogHorizontalMargin = 24.dp
     val DialogContentPadding = 24.dp
     val DialogBorderWidth = 0.5.dp
     const val DialogBorderAlpha = 0.45f
+
+    // -- Button (YDS) ------------------------------------------------------
+    val ButtonHeight = 48.dp
+    val ButtonCornerRadius = 16.dp
+    val ButtonHorizontalPadding = 20.dp
+    val ButtonVerticalPadding = 12.dp
 }
 
 object SettingsAnimations {
