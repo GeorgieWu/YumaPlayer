@@ -8,6 +8,7 @@ package re.muwmix.yuma.innertube.network
 
 import io.ktor.client.call.body
 import io.ktor.client.statement.bodyAsText
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -17,6 +18,7 @@ import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.contentOrNull
 import re.muwmix.yuma.innertube.InnerTube
 import re.muwmix.yuma.innertube.PlayerClient
 import re.muwmix.yuma.innertube.models.AccountChannel
@@ -250,6 +252,41 @@ object AuthSessionStore {
             response.findAccountDataSyncId()
                 ?: throw AccountDataSyncIdUnavailableException()
         }
+
+    suspend fun accountBanner(channelHandle: String): Result<String?> {
+        val normalized = channelHandle.trim().takeIf { it.isNotBlank() } ?: return Result.success(null)
+        val handlePath = if (normalized.startsWith("@")) normalized else "@$normalized"
+        val channelUrl = "${YouTubeClient.ORIGIN_YOUTUBE}/$handlePath"
+        return try {
+            val resolvedJson =
+                Json.parseToJsonElement(
+                    innerTube.resolveUrl(WEB, channelUrl).bodyAsText(),
+                )
+            val browseId =
+                resolvedJson
+                    .jsonObjectOrNull()
+                    ?.get("endpoint")
+                    ?.jsonObjectOrNull()
+                    ?.get("browseEndpoint")
+                    ?.jsonObjectOrNull()
+                    ?.get("browseId")
+                    ?.jsonPrimitiveOrNull()
+                    ?.contentOrNull
+                    ?.trim()
+                    ?.takeIf { it.isNotBlank() }
+                    ?: return Result.success(null)
+
+            val channelJson =
+                Json.parseToJsonElement(
+                    innerTube.browseChannel(WEB, browseId).bodyAsText(),
+                )
+            Result.success(channelJson.extractChannelBannerUrl())
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Throwable) {
+            Result.success(null)
+        }
+    }
 }
 
 /** The accounts response was parsed successfully but contained no usable login context. */

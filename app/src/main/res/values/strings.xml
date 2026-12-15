@@ -536,6 +536,10 @@
     <string name="blur_radius_desc">Adjust the background blur intensity of floating panels</string>
     <string name="disable_animations">Disable animations</string>
     <string name="disable_animations_desc">Disable most app animations. Recommended for low-end devices</string>
+    <string name="animation_level">Animation level</string>
+    <string name="animation_level_full">Full</string>
+    <string name="animation_level_reduced">Reduced</string>
+    <string name="animation_level_off">Off</string>
     <string name="splash_overlay_enabled">Splash screen animation</string>
     <string name="splash_overlay_enabled_desc">Show animated splash screen on app launch</string>
     <string name="splash_shape_preference">Splash constellation shape</string>
@@ -705,6 +709,9 @@
     <string name="eq_import_failed">Invalid profile data</string>
     <string name="eq_imported_profile">Imported</string>
     <string name="eq_import_success">Imported %1$d profiles</string>
+    <string name="eq_export">Export</string>
+    <string name="eq_export_success">Equalizer profile exported</string>
+    <string name="eq_export_failed">Failed to export equalizer profile</string>
     <string name="eq_bands">Bands</string>
     <string name="eq_output_gain">Output gain</string>
     <string name="eq_bass_boost">Bass boost</string>
@@ -1853,6 +1860,9 @@
     <string name="settings_updates_subtitle">Version, release notes, and update channel</string>
     <string name="settings_about_subtitle">App info, licenses, and contributors</string>
     <string name="settings_account_subtitle">Sign in and manage account sync</string>
+    <string name="settings_manage_account">Manage account</string>
+    <string name="settings_sign_in">Sign in</string>
+    <string name="settings_sign_in_sync_library">Sign in to sync your library</string>
     <string name="settings_stats_title">Listening Stats</string>
     <string name="settings_stats_subtitle">Your top songs, artists, and playback history</string>
     <string name="similar_content">Similar content</string>

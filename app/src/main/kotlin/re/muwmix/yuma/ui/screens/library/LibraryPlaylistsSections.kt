@@ -577,7 +577,7 @@ fun PlaylistListCard(
     onPlay: () -> Unit,
     onMenuClick: () -> Unit,
     modifier: Modifier = Modifier,
-    position: YumaSegmentPosition = YumaSegmentPosition.Single,
+    @Suppress("UNUSED_PARAMETER") position: YumaSegmentPosition = YumaSegmentPosition.Single,
     showDragHandle: Boolean = false,
     dragHandleModifier: Modifier = Modifier,
 ) {
@@ -600,7 +600,7 @@ fun PlaylistListCard(
                 .fillMaxWidth()
                 .containerTransformSource(
                     key = transformKey,
-                    cornerRadius = SettingsDimensions.LibrarySheetRadius,
+                    cornerRadius = SettingsDimensions.LibraryCardRadius,
                     coverUrl = playlist.thumbnails.getOrNull(0),
                 )
                 .graphicsLayer {
@@ -611,13 +611,12 @@ fun PlaylistListCard(
                     onClick = onClick,
                 )
                 .yumaGlassCard(
-                    shape = RoundedCornerShape(SettingsDimensions.LibrarySheetRadius),
+                    shape = RoundedCornerShape(SettingsDimensions.LibraryCardRadius),
                     backgroundColor = yumaColors.glassBackground,
                     borderColor = yumaColors.glassBorder,
-                    position = position,
                 )
-                .clip(RoundedCornerShape(SettingsDimensions.LibrarySheetRadius))
-                .padding(SettingsDimensions.SpaceM),
+                .clip(RoundedCornerShape(SettingsDimensions.LibraryCardRadius))
+                .padding(horizontal = SettingsDimensions.SpaceS, vertical = SettingsDimensions.SpaceS),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         AsyncImage(

@@ -4,8 +4,17 @@
 
 package re.muwmix.yuma.ui.player.player_0
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.EnterExitState
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -42,11 +51,12 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
+import re.muwmix.yuma.AnimationLevel
+import re.muwmix.yuma.LocalAnimationLevel
 import re.muwmix.yuma.R
-import re.muwmix.yuma.ui.haptics.rememberYumaHaptics
 import re.muwmix.yuma.ui.player.player_0.buttons.PlayerAction
 import re.muwmix.yuma.ui.state.PlayerUiState
-import re.muwmix.yuma.ui.utils.bounceClick
+import re.muwmix.yuma.ui.theme.yumaClickable
 
 private val ContainerHorizontalPad = 0.dp
 
@@ -76,8 +86,6 @@ fun PlayerTransportControls(
     isLarge: Boolean = true,
     enabled: Boolean = true,
 ) {
-    val haptics = rememberYumaHaptics()
-
     val animatedAccentColor by animateColorAsState(
         targetValue = vibrantColor,
         animationSpec = tween(500),
@@ -122,8 +130,7 @@ fun PlayerTransportControls(
             // Shuffle
             Box(
                 modifier = Modifier
-                    .bounceClick(pressedScale = 0.90f, enabled = enabled) {
-                        haptics.click()
+                    .yumaClickable(enabled = enabled, pressedScale = 0.90f) {
                         onAction(PlayerAction.Shuffle)
                     }
                     .size(OuterButtonSize)
@@ -165,8 +172,7 @@ fun PlayerTransportControls(
                 // Previous
                 Box(
                     modifier = Modifier
-                        .bounceClick(pressedScale = 0.90f, enabled = enabled) {
-                            haptics.click()
+                        .yumaClickable(enabled = enabled, pressedScale = 0.90f) {
                             onAction(PlayerAction.Previous())
                         }
                         .size(SkipButtonSize)
@@ -184,9 +190,8 @@ fun PlayerTransportControls(
                 // Play / Pause
                 Box(
                     modifier = Modifier
-                        .bounceClick(pressedScale = 0.92f, enabled = enabled) {
+                        .yumaClickable(enabled = enabled, pressedScale = 0.92f) {
                             if (!state.isLoading) {
-                                haptics.click()
                                 onAction(PlayerAction.PlayPause)
                             }
                         }
@@ -203,20 +208,62 @@ fun PlayerTransportControls(
                             color = Color(0xFF121212),
                         )
                     } else {
-                        Image(
-                            painter = rememberVectorPainter(playPauseIcon),
-                            contentDescription = stringResource(R.string.play_pause),
-                            modifier = Modifier.size(CenterIconSize),
-                            colorFilter = ColorFilter.tint(Color(0xFF121212)),
-                        )
+                        val animationLevel = LocalAnimationLevel.current
+                        if (animationLevel == AnimationLevel.OFF) {
+                            Image(
+                                painter = rememberVectorPainter(playPauseIcon),
+                                contentDescription = stringResource(R.string.play_pause),
+                                modifier = Modifier.size(CenterIconSize),
+                                colorFilter = ColorFilter.tint(Color(0xFF121212)),
+                            )
+                        } else {
+                            AnimatedContent(
+                                targetState = isPlaying,
+                                transitionSpec = {
+                                    if (animationLevel == AnimationLevel.REDUCED) {
+                                        fadeIn(tween(120)) togetherWith fadeOut(tween(100))
+                                    } else {
+                                        (fadeIn(tween(180)) + scaleIn(
+                                            initialScale = 0.72f,
+                                            animationSpec = spring(
+                                                dampingRatio = 0.7f,
+                                                stiffness = 400f,
+                                            ),
+                                        )) togetherWith (fadeOut(tween(120)) + scaleOut(targetScale = 0.72f))
+                                    }
+                                },
+                                label = "TransportPlayPause",
+                            ) { playing ->
+                                val icon = if (playing) Icons.Rounded.Pause else Icons.Rounded.PlayArrow
+                                val iconRotation by transition.animateFloat(
+                                    transitionSpec = { tween(180) },
+                                    label = "TransportPlayPauseRotation",
+                                ) { enterExitState ->
+                                    if (animationLevel == AnimationLevel.REDUCED || enterExitState == EnterExitState.Visible) {
+                                        0f
+                                    } else if (playing) {
+                                        -18f
+                                    } else {
+                                        18f
+                                    }
+                                }
+                                Image(
+                                    painter = rememberVectorPainter(icon),
+                                    contentDescription = stringResource(R.string.play_pause),
+                                    modifier = Modifier
+                                        .size(CenterIconSize)
+                                        .graphicsLayer { rotationZ = iconRotation },
+                                    colorFilter = ColorFilter.tint(Color(0xFF121212)),
+                                )
+                            }
+                        }
                     }
                 }
 
                 // Next
                 Box(
                     modifier = Modifier
-                        .bounceClick(pressedScale = 0.90f, enabled = enabled) {
-                            haptics.click()
+                        .yumaClickable(enabled = enabled, pressedScale = 0.90f) {
                             onAction(PlayerAction.Next)
                         }
                         .size(SkipButtonSize)
@@ -237,8 +284,7 @@ fun PlayerTransportControls(
             // Repeat
             Box(
                 modifier = Modifier
-                    .bounceClick(pressedScale = 0.90f, enabled = enabled) {
-                        haptics.click()
+                    .yumaClickable(enabled = enabled, pressedScale = 0.90f) {
                         onAction(PlayerAction.Repeat)
                     }
                     .size(OuterButtonSize)

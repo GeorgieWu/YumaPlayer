@@ -8,6 +8,11 @@
 
 package re.muwmix.yuma.ui.screens.audiolab
 
+import android.content.Intent
+import android.media.audiofx.AudioEffect
+import android.widget.Toast
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Spacer
@@ -20,7 +25,11 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
@@ -30,6 +39,7 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
@@ -39,6 +49,11 @@ import re.muwmix.yuma.R
 import re.muwmix.yuma.audiodsp.AudioLabEqSettings
 import re.muwmix.yuma.audiodsp.ResponseCurve
 import re.muwmix.yuma.audiodsp.StandardEqFrequencies
+import re.muwmix.yuma.playback.EqProfilesPayload
+import re.muwmix.yuma.playback.toEqProfile
+import re.muwmix.yuma.ui.component.TextFieldDialog
+import re.muwmix.yuma.ui.component.YumaButton
+import re.muwmix.yuma.ui.component.YumaButtonVariant
 import re.muwmix.yuma.ui.main.LocalPlayerConnection
 import re.muwmix.yuma.ui.screens.settings.components.YumaSettingsScaffold
 import re.muwmix.yuma.ui.settings.SettingsDimensions
@@ -58,6 +73,35 @@ fun AudioLabEqualizerScreen(
     val isPlaying = playerConnection?.isPlaying?.collectAsStateWithLifecycle()?.value ?: false
 
     ListenToAudioTap(active = isPlaying)
+
+    val context = LocalContext.current
+    val coroutineScope = rememberCoroutineScope()
+    var showSaveProfileDialog by rememberSaveable { mutableStateOf(false) }
+    var pendingExportJson by rememberSaveable { mutableStateOf<String?>(null) }
+
+    val exportLauncher = rememberAudioLabEqExportLauncher(
+        pendingJsonProvider = { pendingExportJson },
+        onClearPendingJson = { pendingExportJson = null },
+        coroutineScope = coroutineScope,
+        context = context,
+    )
+    val importLauncher = rememberAudioLabEqImportLauncher(
+        coroutineScope = coroutineScope,
+        context = context,
+        existingIdsProvider = { state.customEqPresets.map { it.id }.toSet() },
+        onImported = { profiles -> viewModel.importEqPresets(profiles) },
+    )
+
+    if (showSaveProfileDialog) {
+        TextFieldDialog(
+            title = { Text(text = stringResource(R.string.eq_save_profile)) },
+            placeholder = { Text(text = stringResource(R.string.eq_profile_name)) },
+            onDone = { name ->
+                viewModel.saveCustomEqPreset(name)
+            },
+            onDismiss = { showSaveProfileDialog = false },
+        )
+    }
 
     YumaSettingsScaffold(
         title = { Text(stringResource(R.string.audio_lab_eq_title)) },
@@ -79,7 +123,57 @@ fun AudioLabEqualizerScreen(
             onPreampChange = viewModel::setEqPreamp,
             onBandGainChange = viewModel::setEqBandGain,
             onReset = viewModel::resetEq,
+            customPresets = state.customEqPresets,
+            onCustomPresetSelected = viewModel::applyCustomEqPreset,
+            onSaveProfileClick = { showSaveProfileDialog = true },
+            onExportClick = {
+                val activeName = state.customEqPresets.firstOrNull { it.id == state.eq.presetId }?.name
+                    ?: state.eq.presetId.ifBlank { "Custom" }
+                val profile = state.eq.toEqProfile(id = state.eq.presetId.ifBlank { "custom" }, name = activeName)
+                pendingExportJson = encodeEqProfilesPayload(EqProfilesPayload(listOf(profile)))
+                exportLauncher.launch("equalizer-eq.json")
+            },
+            onImportClick = { importLauncher.launch(arrayOf("application/json")) },
         )
+
+        Spacer(Modifier.height(SettingsDimensions.SectionSpacing))
+
+        val activityResultLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) {}
+
+        YumaButton(
+            onClick = {
+                try {
+                    val intent = Intent(AudioEffect.ACTION_DISPLAY_AUDIO_EFFECT_CONTROL_PANEL).apply {
+                        playerConnection?.localPlayer?.audioSessionId?.let { sessionId ->
+                            putExtra(AudioEffect.EXTRA_AUDIO_SESSION, sessionId)
+                        }
+                        putExtra(AudioEffect.EXTRA_PACKAGE_NAME, context.packageName)
+                        putExtra(AudioEffect.EXTRA_CONTENT_TYPE, AudioEffect.CONTENT_TYPE_MUSIC)
+                    }
+                    if (intent.resolveActivity(context.packageManager) != null) {
+                        activityResultLauncher.launch(intent)
+                    } else {
+                        Toast.makeText(
+                            context,
+                            context.getString(R.string.system_equalizer_not_found),
+                            Toast.LENGTH_SHORT,
+                        ).show()
+                    }
+                } catch (_: Exception) {
+                    Toast.makeText(
+                        context,
+                        context.getString(R.string.system_equalizer_not_found),
+                        Toast.LENGTH_SHORT,
+                    ).show()
+                }
+            },
+            variant = YumaButtonVariant.Secondary,
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = SettingsDimensions.ScreenHorizontalPadding),
+        ) {
+            Text(stringResource(R.string.eq_open_system_equalizer))
+        }
     }
 }
 

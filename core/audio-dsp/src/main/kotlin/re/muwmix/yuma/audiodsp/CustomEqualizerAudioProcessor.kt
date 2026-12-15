@@ -9,6 +9,7 @@ package re.muwmix.yuma.audiodsp
 import androidx.media3.common.C
 import androidx.media3.common.audio.AudioProcessor
 import androidx.media3.common.util.UnstableApi
+import timber.log.Timber
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import kotlin.math.pow
@@ -45,6 +46,14 @@ class CustomEqualizerAudioProcessor : AudioProcessor {
     fun applyProfile(parametricEQ: ParametricEQ) {
         design = parametricEQ
         designVersion++
+        Timber.tag("CustomEqualizer").d(
+            "applyProfile: version=%d enabled=true bands=%d preamp=%.2f sampleRate=%d channels=%d",
+            designVersion,
+            parametricEQ.bands.size,
+            parametricEQ.preamp,
+            sampleRate,
+            channels,
+        )
     }
 
     fun disable() {
@@ -55,10 +64,32 @@ class CustomEqualizerAudioProcessor : AudioProcessor {
     fun isEnabled(): Boolean = design != null
 
     override fun configure(inputAudioFormat: AudioProcessor.AudioFormat): AudioProcessor.AudioFormat {
-        if (inputAudioFormat.encoding != C.ENCODING_PCM_16BIT || inputAudioFormat.channelCount !in 1..8) {
+        if (inputAudioFormat.encoding != C.ENCODING_PCM_16BIT) {
+            Timber.tag("CustomEqualizer").d(
+                "bypass: unsupported encoding=%d (sampleRate=%d, channels=%d)",
+                inputAudioFormat.encoding,
+                inputAudioFormat.sampleRate,
+                inputAudioFormat.channelCount,
+            )
             pendingFormat = AudioProcessor.AudioFormat.NOT_SET
             return AudioProcessor.AudioFormat.NOT_SET
         }
+        if (inputAudioFormat.channelCount !in 1..8) {
+            Timber.tag("CustomEqualizer").d(
+                "bypass: unsupported channels=%d (sampleRate=%d, encoding=%d)",
+                inputAudioFormat.channelCount,
+                inputAudioFormat.sampleRate,
+                inputAudioFormat.encoding,
+            )
+            pendingFormat = AudioProcessor.AudioFormat.NOT_SET
+            return AudioProcessor.AudioFormat.NOT_SET
+        }
+        Timber.tag("CustomEqualizer").d(
+            "configured: sampleRate=%d, channels=%d, encoding=%d",
+            inputAudioFormat.sampleRate,
+            inputAudioFormat.channelCount,
+            inputAudioFormat.encoding,
+        )
         pendingFormat = inputAudioFormat
         return inputAudioFormat
     }
@@ -147,6 +178,15 @@ class CustomEqualizerAudioProcessor : AudioProcessor {
     private fun syncDesign() {
         if (builtVersion == designVersion) return
         builtVersion = designVersion
+        Timber.tag("CustomEqualizer").d(
+            "syncDesign: version=%d enabled=%s bands=%d preamp=%.2f sampleRate=%d channels=%d",
+            designVersion,
+            design != null,
+            design?.bands?.size ?: 0,
+            design?.preamp ?: 0.0,
+            sampleRate,
+            channels,
+        )
         val next = design?.let { FilterBank.build(it, sampleRate, channels) }
         if (snapNextDesign || sampleRate <= 0) {
             bank = next

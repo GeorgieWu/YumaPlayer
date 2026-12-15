@@ -313,6 +313,12 @@ class InnerTube internal constructor(
         authState: PlaybackAuthState = currentAuthState(),
     ) = account.accountChannels(client, authState, locale)
 
+    suspend fun resolveUrl(client: YouTubeClient, url: String) =
+        account.resolveUrl(client, url, currentAuthState(), locale)
+
+    suspend fun browseChannel(client: YouTubeClient, browseId: String) =
+        account.browseChannel(client, browseId, currentAuthState(), locale)
+
     // Library
     suspend fun likeVideo(client: YouTubeClient, videoId: String) =
         library.likeVideo(client, videoId, currentAuthState(), locale)

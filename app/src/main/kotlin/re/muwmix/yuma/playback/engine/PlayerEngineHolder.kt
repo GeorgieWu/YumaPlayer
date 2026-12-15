@@ -206,8 +206,13 @@ class PlayerEngineHolder {
 
     private var lastEffectiveOffloadEnabled: Boolean? = null
 
-    fun updateAudioOffload(enabled: Boolean, crossfadeEnabled: Boolean, passEngaged: Boolean = false) {
-        val effectiveEnabled = enabled && !crossfadeEnabled && !passEngaged
+    fun updateAudioOffload(
+        enabled: Boolean,
+        crossfadeEnabled: Boolean,
+        passEngaged: Boolean = false,
+        dspEqActive: Boolean = false,
+    ) {
+        val effectiveEnabled = enabled && !crossfadeEnabled && !passEngaged && !dspEqActive
         if (lastEffectiveOffloadEnabled == effectiveEnabled) return
         lastEffectiveOffloadEnabled = effectiveEnabled
         runCatching {
@@ -269,6 +274,7 @@ class PlayerEngineHolder {
         audioPass: AudioPass? = null,
         crossmixProcessor: CrossmixTransitionAudioProcessor? = null,
         streamInspector: StreamInspector? = null,
+        isEqualizerActive: () -> Boolean = { customEq?.isEnabled() == true },
     ) =
         object : DefaultRenderersFactory(context.applicationContext) {
             private var router: PassRouterSink? = null
@@ -279,9 +285,14 @@ class PlayerEngineHolder {
                 enableFloatOutput: Boolean,
                 enableAudioTrackPlaybackParams: Boolean,
             ): AudioSink {
+                // CustomEqualizerAudioProcessor only accepts PCM16, so float output
+                // must stay off while the DSP equalizer is active.
+                val eqActive = customEq?.isEnabled() == true || isEqualizerActive()
                 val defaultAudioSink = DefaultAudioSink
                     .Builder(context)
-                    .setEnableFloatOutput(audioOutputs != null && audioPass != null)
+                    .setEnableFloatOutput(
+                        enableFloatOutput && audioOutputs != null && audioPass != null && !eqActive,
+                    )
                     .setEnableAudioTrackPlaybackParams(enableAudioTrackPlaybackParams)
                     .setAudioProcessorChain(
                         DefaultAudioSink.DefaultAudioProcessorChain(

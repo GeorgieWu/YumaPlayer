@@ -8,18 +8,12 @@
 
 package re.muwmix.yuma.ui.component
 
-import androidx.compose.animation.core.Spring
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.spring
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.focusable
-import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -37,6 +31,7 @@ import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -45,18 +40,13 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.contentColorFor
 import androidx.compose.material3.LocalContentColor
-import androidx.compose.material3.MaterialShapes
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ProvideTextStyle
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
-import androidx.compose.material3.Slider
-import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.rememberSliderState
-import androidx.compose.material3.toShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
@@ -79,7 +69,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.isSpecified
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
@@ -123,15 +112,8 @@ private val PreferenceEntryHorizontalPadding = SettingsDimensions.RowHorizontalP
 private val PreferenceEntryVerticalPadding = SettingsDimensions.RowVerticalPadding
 
 @Composable
-fun rememberPreferenceIconShape(key: Any? = LocalPreferenceItemIndex.current): Shape {
-    val seed = kotlin.math.abs(key?.hashCode() ?: 0)
-    return when (seed % 4) {
-        0 -> MaterialShapes.Ghostish.toShape()
-        1 -> MaterialShapes.Clover4Leaf.toShape()
-        2 -> MaterialShapes.Cookie9Sided.toShape()
-        else -> MaterialShapes.Pill.toShape()
-    }
-}
+fun rememberPreferenceIconShape(key: Any? = LocalPreferenceItemIndex.current): Shape =
+    remember(key) { RoundedCornerShape(SettingsDimensions.RadiusM) }
 
 private fun segmentedPreferenceItemShape(
     index: Int,
@@ -194,14 +176,6 @@ fun PreferenceEntry(
     showChevron: Boolean = false,
     shape: Shape? = null,
 ) {
-    val interactionSource = remember { MutableInteractionSource() }
-    val isPressed by interactionSource.collectIsPressedAsState()
-    val scale by animateFloatAsState(
-        targetValue = if (isPressed && isEnabled && onClick != null) 0.96f else 1f,
-        animationSpec = spring(dampingRatio = 0.6f, stiffness = Spring.StiffnessMedium),
-        label = "prefScale",
-    )
-
     val colors = LocalYumaColors.current
     val isInGroup = LocalPreferenceInGroup.current
     val groupPosition = LocalPreferenceGroupPosition.current
@@ -217,10 +191,18 @@ fun PreferenceEntry(
     val boxModifier = modifier
         .fillMaxWidth()
         .scrollCurveItem()
-        .graphicsLayer {
-            scaleX = scale
-            scaleY = scale
-        }
+        .then(
+            if (isEnabled && onClick != null) {
+                Modifier
+                    .focusable()
+                    .yumaClickable(
+                        pressedScale = 0.985f,
+                        onClick = onClick,
+                    )
+            } else {
+                Modifier
+            }
+        )
         .yumaGlassCard(
             shape = resolvedShape,
             backgroundColor = colors.glassBackground,
@@ -228,19 +210,6 @@ fun PreferenceEntry(
             position = segmentPosition,
         )
         .clip(resolvedShape)
-        .then(
-            if (isEnabled && onClick != null) {
-                Modifier
-                    .focusable()
-                    .clickable(
-                        interactionSource = interactionSource,
-                        indication = null,
-                        onClick = onClick
-                    )
-            } else {
-                Modifier
-            }
-        )
         .alpha(if (isEnabled) 1f else 0.5f)
 
     Box(modifier = boxModifier) {
@@ -572,15 +541,15 @@ fun PreferenceSelectionOption(
         if (selected) MaterialTheme.colorScheme.primary.copy(alpha = 0.8f) else MaterialTheme.colorScheme.onSurfaceVariant
 
     val backgroundColor =
-        if (selected) MaterialTheme.colorScheme.primary.copy(alpha = 0.16f) else colors.glassBackground
+        if (selected) MaterialTheme.colorScheme.primary.copy(alpha = 0.24f) else colors.glassBackground
     val borderColor =
-        if (selected) MaterialTheme.colorScheme.primary.copy(alpha = 0.35f) else colors.glassBorder
+        if (selected) MaterialTheme.colorScheme.primary.copy(alpha = 0.55f) else colors.glassBorder
 
     Box(
         modifier =
             modifier
                 .fillMaxWidth()
-                .yumaClickable(pressedScale = 0.96f, onClick = onClick)
+                .yumaClickable(pressedScale = 0.985f, onClick = onClick)
                 .yumaGlassCard(
                     shape = shape,
                     backgroundColor = backgroundColor,
@@ -624,12 +593,21 @@ fun PreferenceSelectionOption(
 
             if (selected) {
                 Spacer(Modifier.width(SettingsDimensions.BottomSheetOptionIconSpacing))
-                Icon(
-                    painter = painterResource(R.drawable.check),
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.size(SettingsDimensions.BottomSheetOptionIconSize),
-                )
+                Box(
+                    modifier =
+                        Modifier
+                            .size(28.dp)
+                            .clip(CircleShape)
+                            .background(MaterialTheme.colorScheme.primary),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        painter = painterResource(R.drawable.check),
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onPrimary,
+                        modifier = Modifier.size(16.dp),
+                    )
+                }
             }
         }
     }
@@ -877,25 +855,11 @@ fun SliderPreference(
 
                     Spacer(Modifier.height(16.dp))
 
-                    val sliderState =
-                        rememberSliderState(
-                            value = sliderValue,
-                            steps = 10,
-                            valueRange = HISTORY_DURATION_RANGE,
-                            onValueChangeFinished = {},
-                        )
-                    sliderState.onValueChange = { sliderValue = it }
-                    sliderState.value = sliderValue
-
-                    Slider(
-                        state = sliderState,
+                    YumaElasticSlider(
+                        value = sliderValue,
+                        onValueChange = { sliderValue = it },
+                        valueRange = HISTORY_DURATION_RANGE,
                         modifier = Modifier.fillMaxWidth(),
-                        track = {
-                            SliderDefaults.Track(
-                                sliderState = sliderState,
-                                trackCornerSize = 12.dp,
-                            )
-                        },
                     )
                 }
             },
@@ -990,25 +954,11 @@ fun CrossfadeSliderPreference(
 
                     Spacer(Modifier.height(16.dp))
 
-                    val crossfadeSliderState =
-                        rememberSliderState(
-                            value = sliderValue,
-                            steps = CROSSFADE_SLIDER_STEPS,
-                            valueRange = CROSSFADE_SLIDER_RANGE,
-                            onValueChangeFinished = {},
-                        )
-                    crossfadeSliderState.onValueChange = { sliderValue = it.coerceIn(CROSSFADE_SLIDER_RANGE) }
-                    crossfadeSliderState.value = sliderValue
-
-                    Slider(
-                        state = crossfadeSliderState,
+                    YumaElasticSlider(
+                        value = sliderValue,
+                        onValueChange = { sliderValue = snapToStep(it) },
+                        valueRange = CROSSFADE_SLIDER_RANGE,
                         modifier = Modifier.fillMaxWidth(),
-                        track = {
-                            SliderDefaults.Track(
-                                sliderState = crossfadeSliderState,
-                                trackCornerSize = 12.dp,
-                            )
-                        },
                     )
                 }
             },
@@ -1093,27 +1043,13 @@ fun NumberPickerPreference(
 
                     Spacer(Modifier.height(16.dp))
 
-                    val pickerSliderState =
-                        rememberSliderState(
-                            value = sliderValue,
-                            steps = (maxValue - minValue - 1).coerceAtLeast(0),
-                            valueRange = minValue.toFloat()..maxValue.toFloat(),
-                            onValueChangeFinished = {},
-                        )
-                    pickerSliderState.onValueChange = {
-                        sliderValue = it.coerceIn(minValue.toFloat(), maxValue.toFloat())
-                    }
-                    pickerSliderState.value = sliderValue
-
-                    Slider(
-                        state = pickerSliderState,
-                        modifier = Modifier.fillMaxWidth(),
-                        track = {
-                            SliderDefaults.Track(
-                                sliderState = pickerSliderState,
-                                trackCornerSize = 12.dp,
-                            )
+                    YumaElasticSlider(
+                        value = sliderValue,
+                        onValueChange = {
+                            sliderValue = it.roundToInt().coerceIn(minValue, maxValue).toFloat()
                         },
+                        valueRange = minValue.toFloat()..maxValue.toFloat(),
+                        modifier = Modifier.fillMaxWidth(),
                     )
                 }
             },
@@ -1163,10 +1099,10 @@ fun PreferenceGroup(
         }
 
         Column(
+            verticalArrangement = Arrangement.spacedBy(SettingsDimensions.SegmentedItemGap),
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = horizontalPadding),
-            verticalArrangement = Arrangement.spacedBy(SettingsDimensions.SegmentedItemGap)
         ) {
             scope.items.forEachIndexed { index, itemContent ->
                 val position =

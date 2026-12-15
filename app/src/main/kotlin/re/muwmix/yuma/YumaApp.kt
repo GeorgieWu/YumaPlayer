@@ -33,6 +33,7 @@ import androidx.navigation.compose.rememberNavController
 import kotlinx.coroutines.flow.first
 import re.muwmix.yuma.app.init.rememberAppSplashState
 import re.muwmix.yuma.constants.AmbientCanvasPresetKey
+import re.muwmix.yuma.constants.AnimationLevelKey
 import re.muwmix.yuma.constants.AppFontPreference
 import re.muwmix.yuma.constants.CustomFontUriKey
 import re.muwmix.yuma.constants.CustomThemeColorKey
@@ -50,6 +51,7 @@ import re.muwmix.yuma.constants.MarqueeEnabledKey
 import re.muwmix.yuma.constants.PureBlackKey
 import re.muwmix.yuma.constants.RandomHomeBackgroundOnStartupKey
 import re.muwmix.yuma.constants.ScrollCurveEnabledKey
+import re.muwmix.yuma.constants.SettingsLayoutKey
 import re.muwmix.yuma.constants.UpdateChannelKey
 import re.muwmix.yuma.constants.UseSystemFontKey
 import re.muwmix.yuma.db.MusicDatabase
@@ -116,9 +118,19 @@ fun YumaApp(
     val customThemeColorValue by rememberPreference(CustomThemeColorKey, defaultValue = "default")
     val darkTheme by rememberEnumPreference(DarkModeKey, defaultValue = DarkMode.AUTO)
     val defaultDisableAnimations = remember(activity) { activity.applicationContext.isLowRamDevice() }
-    val disableAnimations by rememberPreference(
+    val legacyDisableAnimations by rememberPreference(
         DisableAnimationsKey,
         defaultValue = defaultDisableAnimations,
+    )
+    val defaultAnimationLevel = if (legacyDisableAnimations) AnimationLevel.OFF else AnimationLevel.FULL
+    val animationLevel by rememberEnumPreference(
+        AnimationLevelKey,
+        defaultValue = defaultAnimationLevel,
+    )
+    val disableAnimations = animationLevel == AnimationLevel.OFF
+    val settingsLayout by rememberEnumPreference(
+        SettingsLayoutKey,
+        defaultValue = SettingsLayout.BENTO,
     )
     val marqueeEnabled by rememberPreference(
         MarqueeEnabledKey,
@@ -138,7 +150,7 @@ fun YumaApp(
     val homeBackgroundStyle by
     rememberEnumPreference(
         HomeBackgroundStyleKey,
-        HomeBackgroundStyle.TONAL,
+        HomeBackgroundStyle.PIXEL_SNOW,
     )
 
     val randomHomeBackgroundOnStartup by
@@ -165,7 +177,7 @@ fun YumaApp(
         defaultValue = true,
     )
     val homeBackgroundParallaxStrength by rememberPreference(HomeBackgroundParallaxStrengthKey, defaultValue = 0.6f)
-    val homeBackgroundBrightness by rememberPreference(HomeBackgroundBrightnessKey, defaultValue = 1f)
+    val homeBackgroundBrightness by rememberPreference(HomeBackgroundBrightnessKey, defaultValue = 0.5f)
     val fontPreference by rememberEnumPreference(FontPreferenceKey, defaultValue = AppFontPreference.DEFAULT)
     val customFontUri by rememberPreference(CustomFontUriKey, defaultValue = "")
     val dotMatrixAccents by rememberPreference(DotMatrixAccentsKey, defaultValue = true)
@@ -179,7 +191,7 @@ fun YumaApp(
     val pureBlack = pureBlackEnabled && useDarkTheme
     val ambientCanvasPresetName by rememberPreference(
         AmbientCanvasPresetKey,
-        defaultValue = YumaCanvasPreset.None.name,
+        defaultValue = YumaCanvasPreset.PixelSnow.name,
     )
     val ambientCanvasPreset = remember(ambientCanvasPresetName) {
         YumaCanvasPreset.entries.firstOrNull { it.name == ambientCanvasPresetName } ?: YumaCanvasPreset.None
@@ -285,6 +297,8 @@ fun YumaApp(
                 playerExpansionFraction = { playerExpansionFractionProvider() },
                 onExpansionFraction = { playerExpansionFractionProvider = it },
                 disableAnimations = disableAnimations,
+                animationLevel = animationLevel,
+                settingsLayout = settingsLayout,
                 marqueeEnabled = marqueeEnabled,
                 scrollCurveEnabled = scrollCurveEnabled,
                 splashEnabled = splashState.splashEnabled,

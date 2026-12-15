@@ -17,10 +17,8 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkHorizontally
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
-import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -34,15 +32,10 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -68,30 +61,15 @@ import re.muwmix.yuma.innertube.pages.ArtistPage
 import re.muwmix.yuma.playback.PlayerConnection
 import re.muwmix.yuma.playback.queues.ListQueue
 import re.muwmix.yuma.playback.queues.YouTubeQueue
-import re.muwmix.yuma.ui.component.HeaderType
-import re.muwmix.yuma.ui.component.YumaMorphingHeader
+import re.muwmix.yuma.ui.component.LocalArtworkAccentColor
+import re.muwmix.yuma.ui.component.YumaHeroHeaderContainer
+import re.muwmix.yuma.ui.component.rememberArtworkPlayButtonColors
 import re.muwmix.yuma.ui.settings.SettingsAnimations
 import re.muwmix.yuma.ui.settings.SettingsDimensions
+import re.muwmix.yuma.ui.theme.LocalYumaColors
 import re.muwmix.yuma.ui.theme.yumaClickable
 import re.muwmix.yuma.ui.theme.yumaGlassCard
-
-@Composable
-fun ArtistMorphingHeader(
-    imageUrl: String?,
-    collapseFraction: Float,
-    modifier: Modifier = Modifier,
-    disableBlur: Boolean = false,
-) {
-    if (imageUrl != null) {
-        YumaMorphingHeader(
-            imageUrl = imageUrl,
-            collapseFraction = collapseFraction,
-            type = HeaderType.ARTIST,
-            modifier = modifier,
-            disableBlur = disableBlur,
-        )
-    }
-}
+import re.muwmix.yuma.ui.utils.resize
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -101,23 +79,23 @@ fun ArtistHeroContent(
     librarySongs: List<Song>,
     libraryAlbums: List<Album>,
     showLocal: Boolean,
-    expandedHeight: Dp,
-    topPadding: Dp,
+    thumbnailUrl: String?,
+    systemBarsTopPadding: Dp,
+    headerProgress: () -> Float,
+    disableBlur: Boolean = false,
     playerConnection: PlayerConnection,
     modifier: Modifier = Modifier,
     database: MusicDatabase = LocalDatabase.current,
 ) {
     val artistName = artistPage?.artist?.title ?: libraryArtist?.artist?.name
 
-    Column(
-        modifier =
-            modifier
-                .fillMaxWidth()
-                .padding(top = topPadding),
-        horizontalAlignment = Alignment.CenterHorizontally,
+    YumaHeroHeaderContainer(
+        systemBarsTopPadding = systemBarsTopPadding,
+        headerProgress = headerProgress,
+        thumbnailUrl = thumbnailUrl?.resize(1080, 1080, smartCrop = false),
+        disableBlur = disableBlur,
+        modifier = modifier,
     ) {
-        Spacer(modifier = Modifier.height(expandedHeight * 0.32f))
-
         // Artist Name
         Text(
             text = artistName ?: stringResource(R.string.unknown_artist),
@@ -126,46 +104,8 @@ fun ArtistHeroContent(
             textAlign = TextAlign.Center,
             maxLines = 2,
             overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.padding(horizontal = 24.dp),
+            modifier = Modifier.padding(horizontal = 4.dp),
         )
-
-        // Artist Description (expandable)
-        val description = artistPage?.description
-        if (!description.isNullOrBlank()) {
-            var isExpanded by rememberSaveable { mutableStateOf(false) }
-            val maxLines = if (isExpanded) Int.MAX_VALUE else 4
-
-            Column(
-                modifier =
-                    Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 24.dp, vertical = 8.dp)
-                        .combinedClickable(
-                            onClick = { isExpanded = !isExpanded },
-                            onLongClick = {},
-                        ),
-                horizontalAlignment = Alignment.CenterHorizontally,
-            ) {
-                Text(
-                    text = description,
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    textAlign = TextAlign.Center,
-                    maxLines = maxLines,
-                    overflow = TextOverflow.Ellipsis,
-                )
-
-                if (!isExpanded) {
-                    Text(
-                        text = stringResource(R.string.more),
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.primary,
-                        fontWeight = FontWeight.Medium,
-                        modifier = Modifier.padding(top = 4.dp),
-                    )
-                }
-            }
-        }
 
         val songsLabel = stringResource(R.string.songs)
         val albumsLabel = stringResource(R.string.albums)
@@ -205,23 +145,21 @@ fun ArtistHeroContent(
         val playEndpoint = if (!showLocal) artistPage?.artist?.playEndpoint ?: artistPage?.artist?.shuffleEndpoint else null
         val playEnabled = if (showLocal) librarySongs.isNotEmpty() else playEndpoint != null
 
+        val yumaColors = LocalYumaColors.current
+        val artworkAccent = LocalArtworkAccentColor.current?.value
         val isSubscribed = libraryArtist?.artist?.bookmarkedAt != null
         val subscribeContentDescription =
             stringResource(
                 if (isSubscribed) R.string.subscribed else R.string.subscribe,
             )
-        val subscribeBg =
-            if (isSubscribed) {
-                MaterialTheme.colorScheme.primaryContainer
-            } else {
-                Color.White.copy(alpha = 0.08f)
-            }
+        val subscribeBg = yumaColors.artworkGlassBackground
         val subscribeFg =
             if (isSubscribed) {
-                MaterialTheme.colorScheme.onPrimaryContainer
+                artworkAccent ?: MaterialTheme.colorScheme.primary
             } else {
                 MaterialTheme.colorScheme.onSurface
             }
+        val (playBg, playFg) = rememberArtworkPlayButtonColors(enabled = playEnabled)
 
         val radioEndpoint = artistPage?.artist?.radioEndpoint
         val radioLabel = stringResource(R.string.radio)
@@ -232,7 +170,7 @@ fun ArtistHeroContent(
             modifier =
                 Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = SettingsDimensions.ScreenHorizontalPadding, vertical = 8.dp)
+                    .padding(vertical = 8.dp)
                     .animateContentSize(),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalAlignment = Alignment.CenterVertically,
@@ -262,9 +200,8 @@ fun ArtistHeroContent(
                         )
                         .yumaGlassCard(
                             shape = CircleShape,
-                            backgroundColor = Color.White.copy(alpha = 0.08f),
-                            borderColor = Color.White.copy(alpha = 0.12f),
-                            strokeWidth = 1.dp,
+                            backgroundColor = yumaColors.artworkGlassBackground,
+                            borderColor = yumaColors.artworkGlassBorder,
                         )
                         .clip(CircleShape)
                         .semantics(mergeDescendants = true) {
@@ -310,12 +247,7 @@ fun ArtistHeroContent(
                             },
                         )
                         .background(
-                            color =
-                                if (playEnabled) {
-                                    MaterialTheme.colorScheme.primary
-                                } else {
-                                    MaterialTheme.colorScheme.primary.copy(alpha = 0.38f)
-                                },
+                            color = playBg,
                             shape = CircleShape,
                         )
                         .clip(CircleShape)
@@ -332,12 +264,7 @@ fun ArtistHeroContent(
                     Icon(
                         painter = painterResource(R.drawable.play),
                         contentDescription = null,
-                        tint =
-                            if (playEnabled) {
-                                MaterialTheme.colorScheme.onPrimary
-                            } else {
-                                MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.38f)
-                            },
+                        tint = playFg,
                         modifier = Modifier.size(SettingsDimensions.RowIconInnerSize),
                     )
                     Spacer(modifier = Modifier.width(6.dp))
@@ -345,12 +272,7 @@ fun ArtistHeroContent(
                         text = stringResource(R.string.play),
                         style = MaterialTheme.typography.labelLarge,
                         fontWeight = FontWeight.SemiBold,
-                        color =
-                            if (playEnabled) {
-                                MaterialTheme.colorScheme.onPrimary
-                            } else {
-                                MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.38f)
-                            },
+                        color = playFg,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
@@ -391,8 +313,7 @@ fun ArtistHeroContent(
                             .yumaGlassCard(
                                 shape = CircleShape,
                                 backgroundColor = subscribeBg,
-                                borderColor = Color.White.copy(alpha = 0.12f),
-                                strokeWidth = 1.dp,
+                                borderColor = yumaColors.artworkGlassBorder,
                             )
                             .clip(CircleShape)
                             .semantics(mergeDescendants = true) {
@@ -433,9 +354,8 @@ fun ArtistHeroContent(
                             )
                             .yumaGlassCard(
                                 shape = CircleShape,
-                                backgroundColor = Color.White.copy(alpha = 0.08f),
-                                borderColor = Color.White.copy(alpha = 0.12f),
-                                strokeWidth = 1.dp,
+                                backgroundColor = yumaColors.artworkGlassBackground,
+                                borderColor = yumaColors.artworkGlassBorder,
                             )
                             .clip(CircleShape)
                             .semantics(mergeDescendants = true) {
@@ -453,7 +373,5 @@ fun ArtistHeroContent(
                 }
             }
         }
-
-        Spacer(modifier = Modifier.height(16.dp))
     }
 }
