@@ -536,7 +536,7 @@
     <string name="target_language">Bahasa Sasaran</string>
     <string name="close_dialog">Tutup</string>
     <string name="support_development_title">Dukung pengembangan</string>
-    <string name="support_development_message">Halo! Saya Koiverse, pengembang Yuma. Jika Yuma telah menemani aktivitas mendengarkan musikmu sehari-hari, kamu bisa membantu agar proyek ini terus berkembang dengan cara berdonasi atau memberikan bintang (star) pada proyek ini di GitHub. Terima kasih telah mendukung proses pengembangan di balik aplikasi ini.</string>
+    <string name="support_development_message">Yen sampeyan kerep nggunakake %1$s kanggo ngrungokake musik, sampeyan bisa nyengkuyung pangembangane kanthi menehi lintang ing GitHub utawa menehi sumbangan kanggo fitur lan nganyari anyar. Matur nuwun kanggo dhukungan sampeyan!</string>
     <string name="support_development_donate">Donasi untuk mendukung pembangunan</string>
     <string name="support_development_star">Bintangi di GitHub</string>
     <string name="later">Nanti</string>
