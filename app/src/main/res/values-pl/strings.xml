@@ -161,7 +161,7 @@
     <string name="widget_listening_time_minutes">%1$d min</string>
     <string name="widget_listening_time_hours_minutes">%1$d h %2$d min</string>
     <plurals name="widget_total_plays">
-        <item quantity="one">% odtworzenie</item>
+        <item quantity="one">1 odtworzenie</item>
         <item quantity="few">%d odtworzenia</item>
         <item quantity="many">%d odtworzeń</item>
         <item quantity="other">%d odtworzeń</item>
