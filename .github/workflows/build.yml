@@ -19,7 +19,7 @@ jobs:
     timeout-minutes: 60
     env:
       APPLICATION_ID: com.apple.android.music
-      APK_PATH: app/build/outputs/apk/gmsMobileArm64/release/app-gms-mobile-arm64-release.apk
+      APK_PATH: app/build/outputs/apk/fossMobileArm64/release/app-foss-mobile-arm64-release.apk
     steps:
       - uses: actions/checkout@v7
         with:
@@ -49,7 +49,7 @@ jobs:
           printf '%s' "${ANDROID_SIGNING_KEY:?Missing ANDROID_SIGNING_KEY secret}" \
             | base64 --decode > app/keystore/release.keystore
 
-      - name: Build signed GMS arm64 APK
+      - name: Build signed FOSS arm64 APK
         env:
           ALIAS: ${{ secrets.ALIAS }}
           STORE_PASSWORD: ${{ secrets.STORE_PASSWORD }}
@@ -72,7 +72,7 @@ jobs:
             -Pkotlin.compiler.execution.strategy=in-process \
             -PforkCi=true -PforkVersionCode="$VERSION_CODE" \
             -PyumaApplicationId="$APPLICATION_ID" \
-            :app:assembleGmsMobileArm64Release
+            :app:assembleFossMobileArm64Release
 
       - name: Remove restored signing key
         if: always()
@@ -81,7 +81,7 @@ jobs:
       - name: Upload APK
         uses: actions/upload-artifact@v7
         with:
-          name: app-gms-mobile-arm64-release
+          name: app-foss-mobile-arm64-release
           path: ${{ env.APK_PATH }}
           if-no-files-found: error
           compression-level: 0
@@ -102,10 +102,12 @@ jobs:
           output = json.loads(metadata.read_text())
           if output["applicationId"] != os.environ["APPLICATION_ID"]:
               raise SystemExit("Unexpected APK application ID")
+          if output["variantName"] != "fossMobileArm64Release":
+              raise SystemExit("Unexpected APK variant")
           print(output["elements"][0]["versionName"])
           PY
           )"
-          NOTES="$(printf 'GMS · mobile · arm64-v8a\nPackage: %s\n\nCommit: %s/%s/commit/%s\nBuild: %s/%s/actions/runs/%s\n' \
+          NOTES="$(printf 'FOSS · mobile · arm64-v8a\nPackage: %s\n\nSwitching from the GMS fork? Install this APK manually once.\n\nCommit: %s/%s/commit/%s\nBuild: %s/%s/actions/runs/%s\n' \
             "$APPLICATION_ID" "$GITHUB_SERVER_URL" "$GITHUB_REPOSITORY" "$GITHUB_SHA" \
             "$GITHUB_SERVER_URL" "$GITHUB_REPOSITORY" "$GITHUB_RUN_ID")"
           RELEASE_URL="$(gh release create "fork-$APPLICATION_ID-v$VERSION" "$APK_PATH" \

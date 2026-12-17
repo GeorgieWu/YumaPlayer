@@ -1,6 +1,6 @@
 # Build the fork APK
 
-Push to `ci-build` to build and publish one signed **GMS mobile arm64 Release APK**
+Push to `ci-build` to build and publish one signed **FOSS mobile arm64 Release APK**
 in `GeorgieWu/YumaPlayer`. The workflow also supports manual runs with `ci-build`
 selected. Download the APK from the run's artifact or its GitHub prerelease.
 
@@ -36,7 +36,7 @@ upload, and prerelease publication. Its Gradle cache is writable on `ci-build`;
 the build cache is enabled. Kotlin compilation runs in the Gradle process with
 one worker to bound CI memory usage.
 
-The only build task is `:app:assembleGmsMobileArm64Release`, with:
+The only build task is `:app:assembleFossMobileArm64Release`, with:
 
 - `-PforkCi=true`: enables only this variant and restricts native ABI filters to
   `arm64-v8a` in Gradle configuration. It also enables the fork update source.
@@ -51,9 +51,9 @@ after 99 attempts, start a new run with a new commit. Keep the workflow file at
 the same path to preserve its run-number sequence.
 
 The output is
-`app/build/outputs/apk/gmsMobileArm64/release/app-gms-mobile-arm64-release.apk`.
+`app/build/outputs/apk/fossMobileArm64/release/app-foss-mobile-arm64-release.apk`.
 Actions retains the uncompressed APK artifact for 14 days. Before publishing a
-prerelease, the workflow checks the application ID in Gradle's output metadata.
+prerelease, the workflow checks the application ID and variant in Gradle's output metadata.
 The tag is `fork-<applicationId>-v<versionName>`. Release notes include the
 application ID and links to the source commit and workflow run.
 Only the APK is uploaded. The workflow does not scan APK contents, run extra
@@ -61,9 +61,11 @@ signature checks, or rebuild for reproducibility checks.
 
 ## Update installed fork builds
 
-Fork CI builds check and download updates from `GeorgieWu/YumaPlayer`. Install
-the first build with the new package manually from the fork's Releases page.
-Older installations that look for `fork-v` tags ignore these builds.
+Install the first FOSS APK manually from the fork's Releases page. The previous
+GMS updater only recognizes GMS filenames. The package ID, signing key and
+version sequence stay the same, so you can install over the previous GMS fork.
+FOSS checks `GeorgieWu/YumaPlayer` for updates and opens the download externally.
+Google Cast and the GMS in-app installer are unavailable in this variant.
 
 The updater accepts only `fork-<installedApplicationId>-v<versionName>` prereleases with a
 matching APK asset and orders them by the numeric `-fork.<code>` suffix. It

@@ -454,7 +454,7 @@ androidComponents {
     if (forkCi) {
         beforeVariants(selector().all()) { variant ->
             variant.enable = variant.buildType == "release" && variant.productFlavors.containsAll(
-                listOf("distribution" to "gms", "device" to "mobile", "abi" to "arm64"),
+                listOf("distribution" to "foss", "device" to "mobile", "abi" to "arm64"),
             )
         }
     }
