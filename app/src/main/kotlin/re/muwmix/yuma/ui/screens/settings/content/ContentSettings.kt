@@ -38,7 +38,6 @@ import androidx.navigation.compose.rememberNavController
 import re.muwmix.yuma.R
 import re.muwmix.yuma.constants.*
 import re.muwmix.yuma.innertube.YouTube
-import re.muwmix.yuma.innertube.models.YouTubeLocale
 import re.muwmix.yuma.ui.component.EditTextPreference
 import re.muwmix.yuma.ui.component.ListPreference
 import re.muwmix.yuma.ui.component.PreferenceEntry
@@ -96,7 +95,7 @@ private fun ContentSettingsContent(
     val (appLanguage, onAppLanguageChange) = rememberPreference(key = AppLanguageKey, defaultValue = SYSTEM_DEFAULT)
 
     val (contentLanguage, onContentLanguageChange) = rememberPreference(key = ContentLanguageKey, defaultValue = "system")
-    val (contentCountry, onContentCountryChange) = rememberPreference(key = ContentCountryKey, defaultValue = YouTubeLocale.DEFAULT_COUNTRY)
+    val (contentCountry, onContentCountryChange) = rememberPreference(key = ContentCountryKey, defaultValue = "system")
     val (playlistSuggestionSource, onPlaylistSuggestionSourceChange) =
         rememberEnumPreference(
             key = PlaylistSuggestionSourceKey,
@@ -153,13 +152,22 @@ private fun ContentSettingsContent(
                     title = { Text(stringResource(R.string.content_country)) },
                     icon = { Icon(painterResource(R.drawable.location_on), null) },
                     selectedValue = contentCountry,
-                    values = listOf(SYSTEM_DEFAULT) + CountryCodeToName.keys,
-                    valueText = { region ->
-                        if (region == SYSTEM_DEFAULT) stringResource(R.string.system_default) else CountryCodeToName[region] ?: region
+                    values = listOf(SYSTEM_DEFAULT) + CountryCodeToName.keys.toList(),
+                    valueText = {
+                        CountryCodeToName.getOrElse(it) { stringResource(R.string.system_default) }
                     },
-                    onValueSelected = { country ->
-                        YouTube.locale = YouTube.locale.copy(gl = country.toYouTubeRequestCountry())
-                        onContentCountryChange(country)
+                    onValueSelected = { newValue ->
+                        val locale = Locale.getDefault()
+
+                        YouTube.locale =
+                            YouTube.locale.copy(
+                                gl =
+                                    newValue.takeIf { it != SYSTEM_DEFAULT }
+                                        ?: locale.country.takeIf { it in CountryCodeToName }
+                                        ?: "US",
+                            )
+
+                        onContentCountryChange(newValue)
                     },
                 )
             }
@@ -216,7 +224,7 @@ private fun ContentSettingsContent(
                 )
             }
 
-            item {
+            item(visible = aiFilterState.settings.enabled) {
                 SwitchPreference(
                     title = { Text(stringResource(R.string.ai_content_filter_moderate)) },
                     description = stringResource(R.string.ai_content_filter_moderate_summary),

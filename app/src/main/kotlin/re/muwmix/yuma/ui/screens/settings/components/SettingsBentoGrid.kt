@@ -46,7 +46,6 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.isSpecified
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.role
@@ -126,7 +125,7 @@ fun SettingsLayoutToggle(
         Row(verticalAlignment = Alignment.CenterVertically) {
             LayoutToggleSegment(
                 iconRes = R.drawable.list,
-                label = stringResource(R.string.list_view),
+                label = "List",
                 isSelected = selectedLayout == SettingsLayout.LIST,
                 selectedTint = colors.chipSelectedContent,
                 unselectedTint = colors.textSecondary,
@@ -134,7 +133,7 @@ fun SettingsLayoutToggle(
             )
             LayoutToggleSegment(
                 iconRes = R.drawable.grid_view,
-                label = stringResource(R.string.grid_view),
+                label = "Bento",
                 isSelected = selectedLayout == SettingsLayout.BENTO,
                 selectedTint = colors.chipSelectedContent,
                 unselectedTint = colors.textSecondary,

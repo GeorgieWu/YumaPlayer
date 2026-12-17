@@ -6,12 +6,16 @@ package re.muwmix.yuma.ui.scaffold
 
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.navigation.NavHostController
 import re.muwmix.yuma.LocalAnimationsDisabled
 import re.muwmix.yuma.constants.UpdateChannel
 import re.muwmix.yuma.ui.component.LocalMenuState
+import re.muwmix.yuma.ui.component.LocalYumaPopupSheetHost
 import re.muwmix.yuma.ui.component.sheet.yumaSheetBackdropRecession
 import re.muwmix.yuma.ui.navigation.NavigationHost
 import re.muwmix.yuma.ui.screens.recap.RecapTransitionState
@@ -27,6 +31,14 @@ internal fun ScaffoldBody(
     disableAnimations: Boolean = LocalAnimationsDisabled.current,
 ) {
     val menuState = LocalMenuState.current
+    val popupSheetHost = LocalYumaPopupSheetHost.current
+    // Discrete derived flag: composition re-runs only when the threshold flips,
+    // while the continuous fraction itself stays in the draw phase below.
+    val playerExpanded by remember(playerExpansionFraction, disableAnimations) {
+        derivedStateOf {
+            !disableAnimations && playerExpansionFraction().coerceIn(0f, 1f) > 0.9f
+        }
+    }
 
     NavigationHost(
         navController = navController,
@@ -42,14 +54,17 @@ internal fun ScaffoldBody(
                 progressProvider = {
                     val playerProgress = if (disableAnimations) 0f else playerExpansionFraction().coerceIn(0f, 1f)
                     val menuProgress = if (disableAnimations) 0f else menuState.progressProvider().coerceIn(0f, 1f)
+                    val popupProgress =
+                        if (disableAnimations) 0f else (popupSheetHost?.progressProvider?.invoke() ?: 0f).coerceIn(0f, 1f)
                     val recapProgress = if (disableAnimations) 0f else RecapTransitionState.backdropProgress.coerceIn(0f, 1f)
-                    maxOf(playerProgress, menuProgress, recapProgress)
+                    maxOf(playerProgress, menuProgress, popupProgress, recapProgress)
                 },
                 alphaProvider = {
                     val playerProgress = if (disableAnimations) 0f else playerExpansionFraction().coerceIn(0f, 1f)
                     if (playerProgress > 0.9f) ((1f - playerProgress) / 0.1f).coerceIn(0f, 1f) else 1f
                 },
                 enabled = !disableAnimations,
+                disableOffscreen = playerExpanded,
             )
             .graphicsLayer {
                 val playerProgress = if (disableAnimations) 0f else playerExpansionFraction().coerceIn(0f, 1f)

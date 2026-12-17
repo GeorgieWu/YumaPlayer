@@ -57,7 +57,6 @@ object AuthSessionStore {
         _historySyncEvent.tryEmit(Unit)
     }
 
-    @set:Synchronized
     var authState: PlaybackAuthState
         get() = mutableAuthState.value
         set(value) {
@@ -65,11 +64,6 @@ object AuthSessionStore {
             mutableAuthState.value = normalized
             innerTube.applyAuthState(normalized)
         }
-
-    @Synchronized
-    fun updateAuthState(transform: (PlaybackAuthState) -> PlaybackAuthState) {
-        authState = transform(authState)
-    }
 
     var locale: YouTubeLocale
         get() = innerTube.locale
@@ -186,35 +180,32 @@ object AuthSessionStore {
         client: YouTubeClient,
         explicitPoToken: String?,
         authState: PlaybackAuthState = currentPlaybackAuthState(),
-        videoId: String? = null,
     ): String? =
         PlayerClient.resolvePlayerPoToken(
             client = client,
             explicitPoToken = explicitPoToken,
             authState = authState,
-            videoId = videoId,
         )
 
     fun hasLoginCookie(): Boolean = authState.hasLoginCookie
 
     fun hasPlaybackLoginContext(): Boolean = authState.hasPlaybackLoginContext
 
-    fun resolveGvsPoToken(authState: PlaybackAuthState = currentPlaybackAuthState(), videoId: String? = null): String? =
-        PlayerClient.resolveGvsPoToken(authState, videoId)
+    fun resolveGvsPoToken(authState: PlaybackAuthState = currentPlaybackAuthState()): String? =
+        PlayerClient.resolveGvsPoToken(authState)
 
     fun appendGvsPoToken(
         url: String,
         client: YouTubeClient? = null,
         authState: PlaybackAuthState = currentPlaybackAuthState(),
-        videoId: String? = null,
-    ): String = PlayerClient.appendGvsPoToken(url, client, authState, videoId)
+    ): String = PlayerClient.appendGvsPoToken(url, client, authState)
 
     suspend fun visitorData(): Result<String> =
         PlayerClient.visitorData()
 
-    suspend fun accountInfo(authState: PlaybackAuthState = currentPlaybackAuthState()): Result<AccountInfo> =
+    suspend fun accountInfo(): Result<AccountInfo> =
         runCatching {
-            val response = innerTube.accountMenu(WEB_REMIX, authState).body<AccountMenuResponse>()
+            val response = innerTube.accountMenu(WEB_REMIX).body<AccountMenuResponse>()
             val accountInfo =
                 response.actions
                     .firstOrNull()
@@ -227,11 +218,11 @@ object AuthSessionStore {
             accountInfo ?: throw IllegalStateException("Failed to get account info - user may not be logged in")
         }
 
-    suspend fun accountChannels(authState: PlaybackAuthState = currentPlaybackAuthState()): Result<List<AccountChannel>> =
+    suspend fun accountChannels(): Result<List<AccountChannel>> =
         runCatching {
             val response =
                 Json.parseToJsonElement(
-                    innerTube.accountChannels(accountSwitcherClient, authState).bodyAsText(),
+                    innerTube.accountChannels(accountSwitcherClient).bodyAsText(),
                 )
 
             response
@@ -242,15 +233,28 @@ object AuthSessionStore {
                 .toList()
         }
 
-    suspend fun accountDataSyncId(authState: PlaybackAuthState): Result<String> =
+    suspend fun accountDataSyncId(): Result<String> =
         runCatching {
             val response =
                 Json.parseToJsonElement(
-                    innerTube.accountChannels(accountSwitcherClient, authState).bodyAsText(),
+                    innerTube.accountChannels(accountSwitcherClient).bodyAsText(),
                 )
 
-            response.findAccountDataSyncId()
-                ?: throw AccountDataSyncIdUnavailableException()
+            response.findMainAppWebDataSyncId()
+                ?: response
+                    .objectsNamed("accountItemRenderer")
+                    .mapNotNull { renderer ->
+                        val isDisabled = renderer.booleanValue("isDisabled") ?: false
+                        val hasChannel = renderer.booleanValue("hasChannel") ?: true
+                        if (isDisabled || !hasChannel) return@mapNotNull null
+
+                        renderer.parseAccountChannelDataSyncId()?.let { dataSyncId ->
+                            dataSyncId to (renderer.booleanValue("isSelected") ?: false)
+                        }
+                    }.sortedByDescending { (_, isSelected) -> isSelected }
+                    .firstOrNull()
+                    ?.first
+                ?: throw IllegalStateException("Failed to get YouTube DataSyncId")
         }
 
     suspend fun accountBanner(channelHandle: String): Result<String?> {
@@ -288,6 +292,3 @@ object AuthSessionStore {
         }
     }
 }
-
-/** The accounts response was parsed successfully but contained no usable login context. */
-class AccountDataSyncIdUnavailableException : IllegalStateException("Failed to get YouTube DataSyncId")

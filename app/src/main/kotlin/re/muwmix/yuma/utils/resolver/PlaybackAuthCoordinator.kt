@@ -12,17 +12,11 @@ import re.muwmix.yuma.innertube.YouTube
 import re.muwmix.yuma.innertube.models.YouTubeClient.Companion.WEB_REMIX
 import re.muwmix.yuma.utils.BotDetectionPlaybackException
 import re.muwmix.yuma.utils.StreamUrlCache
-import re.muwmix.yuma.utils.potoken.BotGuardTokenGenerator
 import re.muwmix.yuma.utils.reportException
 import timber.log.Timber
 
 object PlaybackAuthCoordinator {
     private const val logTag = "PlaybackAuthCoordinator"
-
-    internal suspend fun invalidateVideoPoTokens(videoId: String) {
-        BotGuardTokenGenerator.invalidatePlayerToken(videoId)
-        YouTube.updatePlaybackAuthState { it.withoutVideoPoTokens(videoId) }
-    }
 
     suspend fun recoverFromBadStreamPlayerResponse(videoId: String) {
         val authState = YouTube.currentPlaybackAuthState()
@@ -81,7 +75,7 @@ object PlaybackAuthCoordinator {
         if (authState.hasLoginCookie) {
             val activeChannel =
                 YouTube
-                    .accountChannels(authState)
+                    .accountChannels()
                     .onFailure {
                         Timber.tag(logTag).w(it, "Failed to refresh playback account channel for $videoId")
                         reportException(it)
@@ -99,7 +93,7 @@ object PlaybackAuthCoordinator {
 
         if (
             repairedAuthState.visitorData.isNullOrBlank() ||
-            !hasCompleteWebPlaybackPoToken(repairedAuthState, videoId)
+            !hasCompleteWebPlaybackPoToken(repairedAuthState)
         ) {
             repairedAuthState =
                 ensureVisitorDataReady(
@@ -131,9 +125,10 @@ object PlaybackAuthCoordinator {
             hasPlayerPoToken &&
             hasGvsPoToken
 
-    internal fun hasCompleteWebPlaybackPoToken(authState: PlaybackAuthState, videoId: String? = null): Boolean =
-        !authState.resolvePlayerPoToken(WEB_REMIX, videoId = videoId).isNullOrBlank() &&
-            !authState.resolveGvsPoToken(WEB_REMIX, videoId).isNullOrBlank()
+    internal fun hasCompleteWebPlaybackPoToken(authState: PlaybackAuthState): Boolean =
+        authState.webClientPoTokenEnabled &&
+            !authState.resolvePlayerPoToken(WEB_REMIX).isNullOrBlank() &&
+            !authState.resolveGvsPoToken(WEB_REMIX).isNullOrBlank()
 
     fun shouldSkipCipheredWebPlaybackCandidate(
         webClientPoTokenEnabled: Boolean,

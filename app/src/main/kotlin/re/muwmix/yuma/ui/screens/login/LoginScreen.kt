@@ -12,9 +12,6 @@ import android.webkit.CookieManager
 import android.webkit.JavascriptInterface
 import android.webkit.WebView
 import android.webkit.WebViewClient
-import android.webkit.WebResourceError
-import android.webkit.WebResourceRequest
-import android.webkit.WebResourceResponse
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.fillMaxSize
@@ -30,10 +27,7 @@ import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
@@ -48,7 +42,6 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import re.muwmix.yuma.R
-import re.muwmix.yuma.auth.LoginError
 import re.muwmix.yuma.auth.LoginEvent
 import re.muwmix.yuma.auth.LoginScreenState
 import re.muwmix.yuma.auth.LoginViewModel
@@ -56,7 +49,7 @@ import re.muwmix.yuma.ui.component.IconButton
 import re.muwmix.yuma.ui.utils.backToMain
 import re.muwmix.yuma.utils.getCleanChromeUserAgent
 import re.muwmix.yuma.utils.keepScrollGestures
-import re.muwmix.yuma.utils.YouTubeLoginDiagnostics
+import re.muwmix.yuma.utils.resetAuthWebViewSession
 
 const val LOGIN_ROUTE = "login"
 const val LOGIN_URL_ARGUMENT = "url"
@@ -66,7 +59,7 @@ fun buildLoginRoute(startUrl: String? = null): String {
     return "$LOGIN_ROUTE?$LOGIN_URL_ARGUMENT=${Uri.encode(resolvedUrl)}"
 }
 
-internal const val DEFAULT_LOGIN_URL = "https://accounts.google.com/ServiceLogin?continue=https%3A%2F%2Fwww.youtube.com"
+private const val DEFAULT_LOGIN_URL = "https://accounts.google.com/ServiceLogin?continue=https%3A%2F%2Fmusic.youtube.com"
 
 private val YOUTUBE_COOKIE_URLS =
     listOf(
@@ -86,18 +79,10 @@ fun LoginScreen(
     val context = LocalContext.current
     val coroutineScope = rememberCoroutineScope()
 
+    @Suppress("UNUSED_VARIABLE")
     val screenState by viewModel.screenState.collectAsStateWithLifecycle()
     val loginSuccessMessage = stringResource(R.string.login_success)
-    var webView by remember { mutableStateOf<WebView?>(null) }
-
-    LaunchedEffect(screenState) {
-        val error = (screenState as? LoginScreenState.Error)?.error ?: return@LaunchedEffect
-        val message = when (error) {
-            LoginError.MissingDataSyncId -> R.string.login_missing_datasync_id
-            LoginError.LoginFailed -> R.string.youtube_login_failed
-        }
-        Toast.makeText(context, message, Toast.LENGTH_LONG).show()
-    }
+    var webView: WebView? = null
 
     LaunchedEffect(viewModel, loginSuccessMessage) {
         viewModel.events.collect { event ->
@@ -174,29 +159,6 @@ fun LoginScreen(
 
                         webViewClient =
                             object : WebViewClient() {
-                                override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean =
-                                    shouldBlockYouTubeLoginNavigation(request.url)
-
-                                override fun onReceivedError(
-                                    view: WebView,
-                                    request: WebResourceRequest,
-                                    error: WebResourceError,
-                                ) {
-                                    if (request.isForMainFrame) {
-                                        YouTubeLoginDiagnostics.event("web_error code=${error.errorCode}")
-                                    }
-                                }
-
-                                override fun onReceivedHttpError(
-                                    view: WebView,
-                                    request: WebResourceRequest,
-                                    response: WebResourceResponse,
-                                ) {
-                                    if (request.isForMainFrame) {
-                                        YouTubeLoginDiagnostics.event("web_http_error status=${response.statusCode}")
-                                    }
-                                }
-
                                 override fun onPageFinished(
                                     view: WebView,
                                     url: String?,

@@ -15,13 +15,11 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import re.muwmix.yuma.R
 import re.muwmix.yuma.innertube.YouTube
-import re.muwmix.yuma.playback.engine.extractMediaIdFromCacheKey
 import re.muwmix.yuma.spotify.SpotifyPlaceholders
 import re.muwmix.yuma.utils.StreamClientUtils
 import re.muwmix.yuma.utils.YTPlayerUtils
 import re.muwmix.yuma.utils.isLocalMediaId
 import re.muwmix.yuma.utils.reportException
-import re.muwmix.yuma.utils.resolver.PlaybackAuthCoordinator
 import timber.log.Timber
 
 class StreamErrorRouter(
@@ -238,13 +236,12 @@ class StreamErrorRouter(
     ): Boolean {
         if (isFullyCachedMedia) return false
 
-        val streamMediaId = responseException.dataSpec.key?.let(::extractMediaIdFromCacheKey) ?: mediaId
         val failedUrl = responseException.dataSpec.uri.toString()
         val requestProfile = StreamClientUtils.resolveRequestProfile(failedUrl)
-        val authFingerprint = YouTube.currentPlaybackAuthState().streamCacheFingerprint
+        val authFingerprint = YouTube.currentPlaybackAuthState().fingerprint
         val extractorAuthFingerprint = EXTRACTOR_CACHE_FINGERPRINT_PREFIX + authFingerprint
-        val cachedFailedUrl = cacheOps.getCachedFailedPlaybackUrl(streamMediaId, failedUrl)
-        val cachedExtractorFailedUrl = cacheOps.getCachedExtractorFailedPlaybackUrl(streamMediaId, failedUrl)
+        val cachedFailedUrl = cacheOps.getCachedFailedPlaybackUrl(mediaId, failedUrl)
+        val cachedExtractorFailedUrl = cacheOps.getCachedExtractorFailedPlaybackUrl(mediaId, failedUrl)
         val failedExpiredUrl =
             YTPlayerUtils.isExpiredOrNearExpiredStreamUrl(failedUrl) ||
                 (
@@ -264,12 +261,12 @@ class StreamErrorRouter(
                     } == true
                 )
 
-        cacheOps.invalidatePlaybackUrlCache(streamMediaId)
-        cacheOps.invalidateLosslessUrlCache(streamMediaId)
-        cacheOps.removeExtractorPlaybackUrl(streamMediaId)
-        YTPlayerUtils.invalidateCachedStreamUrls(streamMediaId)
+        cacheOps.invalidatePlaybackUrlCache(mediaId)
+        cacheOps.invalidateLosslessUrlCache(mediaId)
+        cacheOps.removeExtractorPlaybackUrl(mediaId)
+        YTPlayerUtils.invalidateCachedStreamUrls(mediaId)
         if (!failedExpiredUrl && cachedExtractorFailedUrl == null && requestProfile.clientKey.isNotEmpty()) {
-            YTPlayerUtils.markStreamClientFailed(streamMediaId, requestProfile.clientKey, responseException.responseCode)
+            YTPlayerUtils.markStreamClientFailed(mediaId, requestProfile.clientKey, responseException.responseCode)
         }
 
         if (!playerActions.registerRetryAttempt(mediaId)) {
@@ -282,16 +279,7 @@ class StreamErrorRouter(
             responseException.responseCode,
             requestProfile.variantLabel,
         )
-        if (responseException.responseCode == 403 && responseException.dataSpec.uri.host?.endsWith(".googlevideo.com") == true) {
-            scope.launch {
-                PlaybackAuthCoordinator.invalidateVideoPoTokens(streamMediaId)
-                if (playerActions.currentMediaItem?.mediaId == mediaId) {
-                    playerActions.prepare()
-                }
-            }
-        } else {
-            playerActions.prepare()
-        }
+        playerActions.prepare()
         return true
     }
 

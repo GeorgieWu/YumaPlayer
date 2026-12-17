@@ -11,7 +11,7 @@
     <string name="account">الحساب</string>
     <string name="quick_picks">اختيارات سريعة</string>
     <plurals name="n_selected">
-        <item quantity="one">عنصر واحد مختار</item>
+        <item quantity="one">ولا عنصر مختار</item>
         <item quantity="other">%d عنصر مختار</item>
     </plurals>
     <string name="speed_dial">اتصال سريع</string>
@@ -88,16 +88,16 @@
     <string name="duplicates_description_single">الأغنية موجودة أساساً في قايمة التشغيل الخاصة بيك</string>
     <string name="duplicates_description_multiple">%d اغاني موجودة أساساً في قايمة التشغيل الخاصة بيك</string>
     <plurals name="n_song">
-        <item quantity="one">أغنية واحدة</item>
-        <item quantity="other">%d أغنية</item>
+        <item quantity="one">ولا اغنية</item>
+        <item quantity="other">أغنية</item>
     </plurals>
     <plurals name="n_artist">
-        <item quantity="one">فنان واحد</item>
-        <item quantity="other">%d فنان</item>
+        <item quantity="one">ولا مغني</item>
+        <item quantity="other">مغني</item>
     </plurals>
     <plurals name="n_album">
-        <item quantity="one">ألبوم واحد</item>
-        <item quantity="other">%d ألبوم</item>
+        <item quantity="one">ولا ألبوم</item>
+        <item quantity="other">ألبوم</item>
     </plurals>
     <string name="loading_format">التنسيق بيحمل…</string>
     <string name="cancel_button">الغي</string>

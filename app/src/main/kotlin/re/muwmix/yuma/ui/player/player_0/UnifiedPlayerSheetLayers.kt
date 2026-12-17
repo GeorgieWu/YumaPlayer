@@ -15,11 +15,13 @@ import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Dp
 import kotlinx.coroutines.flow.StateFlow
 import re.muwmix.yuma.constants.FloatingToolbarHorizontalPadding
+import re.muwmix.yuma.playback.video.YouTubeVideoSessions
 import re.muwmix.yuma.ui.component.LikeBurstState
 import re.muwmix.yuma.ui.player.player_0.buttons.PlayerAction
 import re.muwmix.yuma.ui.player.player_0.scoped.FullPlayerVisualState
@@ -61,8 +63,20 @@ internal fun UnifiedPlayerSheetLayers(
     dragHandler: SheetVerticalDragGestureHandler? = null,
     onBadgeClick: () -> Unit = {},
     canvasState: PlayerCanvasState = rememberPlayerCanvasState(state.trackUrl, state.title, state.artist),
+    onMoreButtonBoundsChanged: (Rect) -> Unit = {},
 ) {
     val density = LocalDensity.current.density
+
+    val isVideoActive by remember {
+        derivedStateOf {
+            val session = YouTubeVideoSessions.showing
+            session != null &&
+                session.hasFrame &&
+                session.failures == 0 &&
+                expansionFractionProvider() > 0.95f &&
+                queueFractionProvider() < 0.05f
+        }
+    }
 
     Box(modifier = modifier.fillMaxSize()) {
         Box(
@@ -80,6 +94,7 @@ internal fun UnifiedPlayerSheetLayers(
                 expansionFractionProvider = expansionFractionProvider,
                 lyricsFractionProvider = lyricsFractionProvider,
                 queueFractionProvider = queueFractionProvider,
+                isVideoActive = isVideoActive,
                 onColorsExtracted = { vibrant, darkMuted, gradient ->
                     onAction(PlayerAction.UpdateColors(vibrant, darkMuted, gradient))
                 },
@@ -170,6 +185,7 @@ internal fun UnifiedPlayerSheetLayers(
                         isVisible = isFullPlayerVisible,
                         likeBurst = likeBurst,
                         onBadgeClick = onBadgeClick,
+                        onMoreButtonBoundsChanged = onMoreButtonBoundsChanged,
                     )
                 }
 

@@ -104,6 +104,9 @@ class App :
             Timber.plant(re.muwmix.yuma.utils.GlobalLogTree())
         } catch (_: Exception) {
         }
+        re.muwmix.yuma.flaccore.FlacLogger.sink = { priority, tag, message ->
+            re.muwmix.yuma.utils.GlobalLog.append(priority, tag, message)
+        }
         re.muwmix.yuma.innertube.InnerTube.DiagnosticHook.onLog = { tag, message, isError ->
             if (isError) Timber.tag(tag).w(message) else Timber.tag(tag).d(message)
         }
@@ -142,7 +145,7 @@ class App :
         val locale = Locale.getDefault()
         val languageTag = locale.toLanguageTag().replace("-Hant", "")
         YouTube.locale = YouTubeLocale(
-            gl = YouTubeLocale.DEFAULT_COUNTRY,
+            gl = locale.country.takeIf { it in CountryCodeToName } ?: "US",
             hl = locale.language.takeIf { it in LanguageCodeToName }
                 ?: languageTag.takeIf { it in LanguageCodeToName }
                 ?: "en",

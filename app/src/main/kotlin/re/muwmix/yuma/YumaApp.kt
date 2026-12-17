@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
@@ -27,18 +28,17 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.datastore.preferences.core.edit
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavHostController
 import androidx.navigation.compose.rememberNavController
 import kotlinx.coroutines.flow.first
 import re.muwmix.yuma.app.init.rememberAppSplashState
-import re.muwmix.yuma.constants.AmbientCanvasPresetKey
 import re.muwmix.yuma.constants.AnimationLevelKey
 import re.muwmix.yuma.constants.AppFontPreference
 import re.muwmix.yuma.constants.CustomFontUriKey
 import re.muwmix.yuma.constants.CustomThemeColorKey
 import re.muwmix.yuma.constants.DarkModeKey
 import re.muwmix.yuma.constants.DisableAnimationsKey
+import re.muwmix.yuma.constants.DotGridWaveKey
 import re.muwmix.yuma.constants.DotMatrixAccentsKey
 import re.muwmix.yuma.constants.DynamicThemeKey
 import re.muwmix.yuma.constants.FontPreferenceKey
@@ -60,16 +60,16 @@ import re.muwmix.yuma.download.DownloadUtil
 import re.muwmix.yuma.playback.PlayerConnection
 import re.muwmix.yuma.ui.PlayerViewModel
 import re.muwmix.yuma.ui.component.BottomSheetPageState
+import re.muwmix.yuma.ui.component.LocalYumaPopupSheetHost
 import re.muwmix.yuma.ui.component.MenuState
-import re.muwmix.yuma.ui.component.YumaAmbientCanvas
-import re.muwmix.yuma.ui.component.YumaCanvasPreset
+import re.muwmix.yuma.ui.component.YumaPopupSheetHost
+import re.muwmix.yuma.ui.component.YumaPopupSheetHostState
 import re.muwmix.yuma.ui.rememberDynamicThemeColor
 import re.muwmix.yuma.ui.scaffold.ScaffoldShell
 import re.muwmix.yuma.ui.screens.onboarding.OnboardingRoute
 import re.muwmix.yuma.ui.screens.settings.DarkMode
 import re.muwmix.yuma.ui.system.SystemBarController
 import re.muwmix.yuma.ui.theme.ArchiveTuneTheme
-import re.muwmix.yuma.ui.utils.LocalAppContentObscured
 import re.muwmix.yuma.utils.SyncUtils
 import re.muwmix.yuma.utils.dataStore
 import re.muwmix.yuma.utils.isLowRamDevice
@@ -178,6 +178,7 @@ fun YumaApp(
     )
     val homeBackgroundParallaxStrength by rememberPreference(HomeBackgroundParallaxStrengthKey, defaultValue = 0.6f)
     val homeBackgroundBrightness by rememberPreference(HomeBackgroundBrightnessKey, defaultValue = 0.5f)
+    val homeBackgroundDotGridWave by rememberPreference(DotGridWaveKey, defaultValue = false)
     val fontPreference by rememberEnumPreference(FontPreferenceKey, defaultValue = AppFontPreference.DEFAULT)
     val customFontUri by rememberPreference(CustomFontUriKey, defaultValue = "")
     val dotMatrixAccents by rememberPreference(DotMatrixAccentsKey, defaultValue = true)
@@ -189,14 +190,6 @@ fun YumaApp(
         }
     val pureBlackEnabled by rememberPreference(PureBlackKey, defaultValue = false)
     val pureBlack = pureBlackEnabled && useDarkTheme
-    val ambientCanvasPresetName by rememberPreference(
-        AmbientCanvasPresetKey,
-        defaultValue = YumaCanvasPreset.PixelSnow.name,
-    )
-    val ambientCanvasPreset = remember(ambientCanvasPresetName) {
-        YumaCanvasPreset.entries.firstOrNull { it.name == ambientCanvasPresetName } ?: YumaCanvasPreset.None
-    }
-    val isPlaying = playerConnection?.isPlaying?.collectAsStateWithLifecycle()?.value ?: false
 
     val dynamicThemeColorState =
         rememberDynamicThemeColor(
@@ -265,22 +258,17 @@ fun YumaApp(
         }
 
         if (isOnboardingCompleted == false || activity.intent.getBooleanExtra("force_onboarding", false)) {
-            OnboardingRoute(viewModel = onboardingViewModel)
+            val onboardingPopupSheetHost = remember { YumaPopupSheetHostState() }
+            Box(modifier = Modifier.fillMaxSize()) {
+                CompositionLocalProvider(LocalYumaPopupSheetHost provides onboardingPopupSheetHost) {
+                    OnboardingRoute(viewModel = onboardingViewModel)
+                }
+                YumaPopupSheetHost(state = onboardingPopupSheetHost, modifier = Modifier.fillMaxSize())
+            }
             return@ArchiveTuneTheme
         }
 
         Box(modifier = Modifier.fillMaxSize()) {
-            if (ambientCanvasPreset != YumaCanvasPreset.None) {
-                val isObscured = LocalAppContentObscured.current.value || playerExpansionFractionProvider() >= 0.99f
-                YumaAmbientCanvas(
-                    preset = ambientCanvasPreset,
-                    isPlaying = isPlaying,
-                    pureBlack = pureBlack,
-                    isObscured = isObscured,
-                    modifier = Modifier.fillMaxSize(),
-                )
-            }
-
             ScaffoldShell(
                 activity = activity,
                 navController = navController,
@@ -304,11 +292,11 @@ fun YumaApp(
                 splashEnabled = splashState.splashEnabled,
                 useDarkTheme = useDarkTheme,
                 pureBlack = pureBlack,
-                hasAmbientCanvas = ambientCanvasPreset != YumaCanvasPreset.None,
                 homeBackgroundStyle = effectiveHomeBackgroundStyle,
                 homeBackgroundParallaxEnabled = homeBackgroundParallaxEnabled,
                 homeBackgroundParallaxStrength = homeBackgroundParallaxStrength,
                 homeBackgroundBrightness = homeBackgroundBrightness,
+                homeBackgroundDotGridWave = homeBackgroundDotGridWave,
                 contentAlpha = splashState.contentAlpha,
                 contentMounted = splashState.contentMounted,
                 contentVisible = splashState.contentVisible,

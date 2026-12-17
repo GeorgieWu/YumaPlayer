@@ -90,15 +90,14 @@ object PlaybackClientSelector {
     fun resolvePreferredPlaybackClient(
         preferredStreamClient: PlayerStreamClient,
         authState: PlaybackAuthState,
-        videoId: String? = null,
     ): YouTubeClient {
         if (
             PlaybackAuthCoordinator.shouldPreferWebRemixForLoggedInPlayback(
                 preferredStreamClient = preferredStreamClient,
                 isLoggedIn = authState.hasPlaybackLoginContext,
-                webClientPoTokenEnabled = authState.isWebPoTokenEnabledFor(videoId),
-                hasPlayerPoToken = !authState.resolvePlayerPoToken(WEB_REMIX, videoId = videoId).isNullOrBlank(),
-                hasGvsPoToken = !authState.resolveGvsPoToken(WEB_REMIX, videoId).isNullOrBlank(),
+                webClientPoTokenEnabled = authState.webClientPoTokenEnabled,
+                hasPlayerPoToken = !authState.resolvePlayerPoToken(WEB_REMIX).isNullOrBlank(),
+                hasGvsPoToken = !authState.resolveGvsPoToken(WEB_REMIX).isNullOrBlank(),
             )
         ) {
             return WEB_REMIX
@@ -138,10 +137,9 @@ object PlaybackClientSelector {
     fun buildStreamClientOrder(
         preferredStreamClient: PlayerStreamClient,
         authState: PlaybackAuthState,
-        videoId: String? = null,
         includeVisionOs: Boolean = true,
     ): List<YouTubeClient> {
-        val preferredYouTubeClient = resolvePreferredPlaybackClient(preferredStreamClient, authState, videoId)
+        val preferredYouTubeClient = resolvePreferredPlaybackClient(preferredStreamClient, authState)
         val lastSuccessfulClient =
             StreamUrlCache.lastSuccessfulClientKey?.let { key ->
                 STREAM_FALLBACK_CLIENTS
@@ -168,7 +166,7 @@ object PlaybackClientSelector {
             }
 
             lastSuccessfulClient?.let { add(it) }
-            if (authState.hasPlaybackLoginContext && PlaybackAuthCoordinator.hasCompleteWebPlaybackPoToken(authState, videoId)) {
+            if (authState.hasPlaybackLoginContext && PlaybackAuthCoordinator.hasCompleteWebPlaybackPoToken(authState)) {
                 add(WEB_REMIX)
             }
             add(preferredYouTubeClient)

@@ -22,6 +22,7 @@ import androidx.compose.material3.contentColorFor
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -32,6 +33,7 @@ import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavHostController
 import com.valentinilk.shimmer.LocalShimmerTheme
 import re.muwmix.yuma.AnimationLevel
@@ -54,14 +56,19 @@ import re.muwmix.yuma.home.effects.HomeBackgroundSettings
 import re.muwmix.yuma.home.effects.LocalHomeBackgroundStyle
 import re.muwmix.yuma.home.effects.ScreenBackground
 import re.muwmix.yuma.playback.PlayerConnection
+import re.muwmix.yuma.playback.video.YouTubeVideoModeState
 import re.muwmix.yuma.ui.PlayerViewModel
 import re.muwmix.yuma.ui.component.BottomSheetPageState
 import re.muwmix.yuma.ui.component.LocalBottomSheetPageState
 import re.muwmix.yuma.ui.component.LocalMenuState
+import re.muwmix.yuma.ui.component.LocalYumaPopupSheetHost
 import re.muwmix.yuma.ui.component.MenuState
+import re.muwmix.yuma.ui.component.YumaPopupSheetHost
+import re.muwmix.yuma.ui.component.YumaPopupSheetHostState
 import re.muwmix.yuma.ui.component.glass.GlassConfig
 import re.muwmix.yuma.ui.component.glass.LocalGlassConfig
 import re.muwmix.yuma.ui.component.glass.LocalGlassState
+import re.muwmix.yuma.ui.component.sheet.yumaSheetBackdropRecession
 import re.muwmix.yuma.ui.settings.SettingsDimensions
 import re.muwmix.yuma.utils.rememberPreference
 import re.muwmix.yuma.ui.component.shimmer.ShimmerTheme
@@ -77,7 +84,9 @@ import re.muwmix.yuma.ui.main.LocalSnackbarHostState
 import re.muwmix.yuma.ui.main.LocalSwipeToSong
 import re.muwmix.yuma.ui.main.LocalSyncUtils
 import re.muwmix.yuma.ui.player.host.PlayerOverlayHost
-import re.muwmix.yuma.ui.screens.login.LOGIN_ROUTE
+import re.muwmix.yuma.ui.player.video.LocalResolvedTrackVideo
+import re.muwmix.yuma.ui.player.video.VideoModeOverlay
+import re.muwmix.yuma.ui.player.video.rememberResolvedTrackVideo
 import re.muwmix.yuma.ui.system.SystemBarController
 import re.muwmix.yuma.ui.system.rememberBarScrollVisibility
 import re.muwmix.yuma.ui.theme.LocalScrollCurveSpec
@@ -114,11 +123,11 @@ fun ScaffoldShell(
     splashEnabled: Boolean,
     useDarkTheme: Boolean,
     pureBlack: Boolean,
-    hasAmbientCanvas: Boolean = false,
     homeBackgroundStyle: HomeBackgroundStyle,
     homeBackgroundParallaxEnabled: Boolean,
     homeBackgroundParallaxStrength: Float,
     homeBackgroundBrightness: Float,
+    homeBackgroundDotGridWave: Boolean = false,
     contentAlpha: () -> Float,
     contentMounted: Boolean,
     contentVisible: Boolean,
@@ -134,11 +143,7 @@ fun ScaffoldShell(
     onResetAodLaunchRequestCount: () -> Unit,
     onHandleIntent: (Intent?, NavHostController) -> Unit,
 ) {
-    val rootBackgroundColor = when {
-        hasAmbientCanvas -> Color.Transparent
-        pureBlack -> Color.Black
-        else -> MaterialTheme.colorScheme.surface
-    }
+    val rootBackgroundColor = if (pureBlack) Color.Black else MaterialTheme.colorScheme.surface
     BoxWithConstraints(
         modifier = Modifier.fillMaxSize().background(rootBackgroundColor),
     ) {
@@ -157,12 +162,7 @@ fun ScaffoldShell(
             derivedStateOf { playerExpansionFraction() >= 0.99f }
         }
 
-        // Keep the embedded login WebView out of both main and search glass captures.
-        val isLoginScreen = appState.currentRoute?.substringBefore('?') == LOGIN_ROUTE
-        val scaffoldGlassState = rememberScaffoldGlassState(
-            blurNavBar = appState.blurNavBar,
-            captureEnabled = !isLoginScreen,
-        )
+        val scaffoldGlassState = rememberScaffoldGlassState(blurNavBar = appState.blurNavBar)
         val (disableBlur) = rememberPreference(DisableBlurKey, false)
         val (swipeToSongEnabled) = rememberPreference(SwipeToSongKey, false)
         val (cropThumbnailToSquare) = rememberPreference(CropThumbnailToSquareKey, false)
@@ -175,6 +175,7 @@ fun ScaffoldShell(
         }
 
         val snackbarHostState = remember { SnackbarHostState() }
+        val popupSheetHost = remember { YumaPopupSheetHostState() }
         val scrollCurveSpec = remember(scrollCurveEnabled) { ScrollCurveSpec(enabled = scrollCurveEnabled) }
         val scrollCurveViewport = rememberScrollCurveViewport()
 
@@ -192,7 +193,13 @@ fun ScaffoldShell(
             LocalMarqueeEnabled provides marqueeEnabled,
             LocalScrollCurveSpec provides scrollCurveSpec,
             LocalScrollCurveViewport provides scrollCurveViewport,
-            LocalHomeBackgroundStyle provides HomeBackgroundSettings(homeBackgroundStyle, homeBackgroundParallaxEnabled, homeBackgroundParallaxStrength, homeBackgroundBrightness),
+            LocalHomeBackgroundStyle provides HomeBackgroundSettings(
+                style = homeBackgroundStyle,
+                parallaxEnabled = homeBackgroundParallaxEnabled,
+                parallaxSensitivity = homeBackgroundParallaxStrength,
+                brightness = homeBackgroundBrightness,
+                dotGridWave = homeBackgroundDotGridWave,
+            ),
             LocalDatabase provides database,
             LocalContentColor provides if (pureBlack) Color.White else contentColorFor(MaterialTheme.colorScheme.surface),
             LocalPlayerConnection provides playerConnection,
@@ -203,6 +210,7 @@ fun ScaffoldShell(
             LocalSnackbarHostState provides snackbarHostState,
             LocalBottomSheetPageState provides bottomSheetPageState,
             LocalMenuState provides menuState,
+            LocalYumaPopupSheetHost provides popupSheetHost,
             LocalGlobalVisibility provides isHomeScreenVisible,
             LocalPlayerIsExpanded provides appState.playerBottomSheetState.isExpanded,
             LocalAppContentObscured provides isAppContentObscuredState,
@@ -267,38 +275,87 @@ fun ScaffoldShell(
                             }
                         }
 
-                        PlayerOverlayHost(
-                            modifier = Modifier.fillMaxSize(),
-                            navController = navController,
-                            sheetState = appState.playerBottomSheetState,
-                            shouldShowNav = appState.shouldShowNavigationBar,
-                            isYearInMusic = appState.isYearInMusicScreen,
-                            useRail = appState.useRail,
-                            glassState = scaffoldGlassState.effectiveGlassState,
-                            blurRadius = appState.blurRadius,
-                            pureBlack = pureBlack,
-                            playerViewModel = playerViewModel,
-                            blurNavBar = appState.blurNavBar,
-                            homeViewModel = appState.homeViewModel,
-                            systemBarController = systemBarController,
-                            window = activity.window,
-                            aodModeLaunchRequestCount = aodModeLaunchRequestCount,
-                            onResetAodLaunchRequestCount = onResetAodLaunchRequestCount,
-                            useDarkTheme = useDarkTheme,
-                            shouldShowHomeShuffleButton = appState.shouldShowHomeShuffleButton,
-                            navigationItems = appState.navigationItems,
-                            navBackStackEntry = appState.navBackStackEntry,
-                            handlePrimaryNavigationClick = appState.handlePrimaryNavigationClick,
-                            onSearchItemDoubleClick = {
-                                appState.searchState.onSearchSourceChange(SearchSource.ONLINE)
-                                appState.searchState.openSearch()
-                            },
-                            disableAnimations = disableAnimations,
-                            navVisibleHeight = appState.navVisibleHeight,
-                            floatingToolbarBottomPadding = appState.floatingToolbarBottomPadding,
-                            onExpansionFraction = onExpansionFraction,
-                            scrollVisibilityFactor = barScrollVisibility.scrollVisibilityFactor,
+                        val isPlayerSheetBackdropActive by remember(menuState, popupSheetHost, disableAnimations) {
+                            derivedStateOf {
+                                if (disableAnimations) {
+                                    false
+                                } else {
+                                    val menuProgress = menuState.progressProvider().coerceIn(0f, 1f)
+                                    val popupProgress =
+                                        (popupSheetHost.progressProvider?.invoke() ?: 0f).coerceIn(0f, 1f)
+                                    maxOf(menuProgress, popupProgress) > 0.001f
+                                }
+                            }
+                        }
+
+                        val playerUiState by playerViewModel.uiState.collectAsStateWithLifecycle()
+                        val resolvedVideo = rememberResolvedTrackVideo(
+                            playerUiState,
+                            forceTrackEnabled = YouTubeVideoModeState.isFullscreen,
                         )
+                        CompositionLocalProvider(LocalResolvedTrackVideo provides resolvedVideo) {
+                            PlayerOverlayHost(
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .yumaSheetBackdropRecession(
+                                        progressProvider = {
+                                            val menuProgress =
+                                                if (disableAnimations) 0f else menuState.progressProvider().coerceIn(0f, 1f)
+                                            val popupProgress =
+                                                if (disableAnimations) {
+                                                    0f
+                                                } else {
+                                                    (popupSheetHost.progressProvider?.invoke() ?: 0f).coerceIn(0f, 1f)
+                                                }
+                                            maxOf(menuProgress, popupProgress)
+                                        },
+                                        alphaProvider = { 1f },
+                                        enabled = !disableAnimations,
+                                        disableOffscreen = !isPlayerSheetBackdropActive,
+                                    ),
+                                navController = navController,
+                                sheetState = appState.playerBottomSheetState,
+                                shouldShowNav = appState.shouldShowNavigationBar,
+                                isYearInMusic = appState.isYearInMusicScreen,
+                                useRail = appState.useRail,
+                                glassState = scaffoldGlassState.effectiveGlassState,
+                                blurRadius = appState.blurRadius,
+                                pureBlack = pureBlack,
+                                playerViewModel = playerViewModel,
+                                blurNavBar = appState.blurNavBar,
+                                homeViewModel = appState.homeViewModel,
+                                systemBarController = systemBarController,
+                                window = activity.window,
+                                aodModeLaunchRequestCount = aodModeLaunchRequestCount,
+                                onResetAodLaunchRequestCount = onResetAodLaunchRequestCount,
+                                useDarkTheme = useDarkTheme,
+                                shouldShowHomeShuffleButton = appState.shouldShowHomeShuffleButton,
+                                navigationItems = appState.navigationItems,
+                                navBackStackEntry = appState.navBackStackEntry,
+                                handlePrimaryNavigationClick = appState.handlePrimaryNavigationClick,
+                                onSearchItemDoubleClick = {
+                                    appState.searchState.onSearchSourceChange(SearchSource.ONLINE)
+                                    appState.searchState.openSearch()
+                                },
+                                disableAnimations = disableAnimations,
+                                navVisibleHeight = appState.navVisibleHeight,
+                                floatingToolbarBottomPadding = appState.floatingToolbarBottomPadding,
+                                onExpansionFraction = onExpansionFraction,
+                                scrollVisibilityFactor = barScrollVisibility.scrollVisibilityFactor,
+                            )
+
+                            if (YouTubeVideoModeState.isFullscreen) {
+                                VideoModeOverlay(
+                                    playerViewModel = playerViewModel,
+                                    onExitFullscreen = { YouTubeVideoModeState.exitFullscreen() },
+                                    modifier = Modifier.fillMaxSize(),
+                                )
+                            }
+                        }
+
+                        CompositionLocalProvider(LocalGlassState provides scaffoldGlassState.effectiveGlassState) {
+                            YumaPopupSheetHost(state = popupSheetHost, modifier = Modifier.fillMaxSize())
+                        }
 
                         GlobalDialogsHost(
                             navController = navController,

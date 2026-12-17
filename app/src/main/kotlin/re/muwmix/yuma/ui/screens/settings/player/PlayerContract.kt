@@ -32,10 +32,15 @@ import re.muwmix.yuma.constants.QobuzAppIdKey
 import re.muwmix.yuma.constants.QobuzAppSecretKey
 import re.muwmix.yuma.constants.QobuzConnectedEmailKey
 import re.muwmix.yuma.constants.QobuzUserAuthTokenKey
+import re.muwmix.yuma.constants.AutoPlayVideoModeKey
 import re.muwmix.yuma.constants.SkipSilenceKey
 import re.muwmix.yuma.constants.StopMusicOnTaskClearKey
 import re.muwmix.yuma.constants.TransitionMode
+import re.muwmix.yuma.constants.VideoKeepScreenOnKey
+import re.muwmix.yuma.constants.VideoQuality
+import re.muwmix.yuma.constants.VideoQualityKey
 import re.muwmix.yuma.constants.WakelockKey
+import re.muwmix.yuma.constants.YouTubeVideoEnabledKey
 import re.muwmix.yuma.viewmodels.QobuzLoginError
 
 internal object PlayerContract {
@@ -94,6 +99,10 @@ data class PlayerSettingsUiState(
     val qobuzConnectedEmail: String = "",
     val qobuzLoginLoading: Boolean = false,
     val qobuzLoginError: QobuzLoginError? = null,
+    val youtubeVideoEnabled: Boolean = true,
+    val videoQuality: VideoQuality = VideoQuality.AUTO,
+    val autoPlayVideoMode: Boolean = false,
+    val videoKeepScreenOn: Boolean = true,
 )
 
 @Immutable
@@ -129,6 +138,10 @@ data class PlayerSettingsUiActions(
     val onEqualizerClick: () -> Unit = {},
     val onAudioQualitySourcesClick: () -> Unit = {},
     val onTransitionsClick: () -> Unit = {},
+    val onYoutubeVideoEnabledChange: (Boolean) -> Unit = {},
+    val onVideoQualityChange: (VideoQuality) -> Unit = {},
+    val onAutoPlayVideoModeChange: (Boolean) -> Unit = {},
+    val onVideoKeepScreenOnChange: (Boolean) -> Unit = {},
 )
 
 typealias PlayerSettingsActions = PlayerSettingsUiActions

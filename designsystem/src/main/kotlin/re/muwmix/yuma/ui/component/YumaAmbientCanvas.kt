@@ -15,14 +15,19 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.PointMode
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.withTransform
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -30,7 +35,6 @@ import androidx.lifecycle.repeatOnLifecycle
 import kotlin.math.cos
 import kotlin.math.max
 import kotlin.math.sin
-import kotlinx.coroutines.delay
 import re.muwmix.yuma.ui.theme.LocalDisableAnimations
 import re.muwmix.yuma.ui.theme.TestThemeWrapper
 import re.muwmix.yuma.ui.theme.ThemePreviews
@@ -50,12 +54,26 @@ private data class SnowParticle(
 )
 
 private const val SNOW_PARTICLE_COUNT = 44
-private const val TICK_INTERVAL_MS = 33L
-private const val TICK_DT_SEC = 0.033f
+private const val TICK_INTERVAL_NS = 33_000_000L
+private const val MAX_TICK_DT_SEC = 0.1f
+private const val DOT_GRID_BUCKET_COUNT = 8
 private const val TIME_WRAP_SEC = 3600f
 private const val SIGNAL_ROW_COUNT = 6
 
 private val PureBlackColor = Color(0xFF000000)
+
+private val AuroraFallbackColors = listOf(
+    Color(0xFF5B8DEF),
+    Color(0xFF9B7EDE),
+    Color(0xFF3EC6B8),
+    Color(0xFFF2A65A),
+)
+
+private fun Color.isMutedNeutral(): Boolean {
+    val maxChannel = maxOf(red, green, blue)
+    val minChannel = minOf(red, green, blue)
+    return maxChannel - minChannel < 0.07f
+}
 
 private fun createSnowPool(): Array<SnowParticle> = Array(SNOW_PARTICLE_COUNT) { index ->
     val h1 = ((index * 2654435761L) and 0xFFFFL) / 65535f
@@ -80,6 +98,8 @@ fun YumaAmbientCanvas(
     pureBlack: Boolean,
     isObscured: Boolean,
     modifier: Modifier = Modifier,
+    brightness: Float = 0.5f,
+    dotGridWave: Boolean = false,
 ) {
     val disableAnimations = LocalDisableAnimations.current
     val lifecycleOwner = LocalLifecycleOwner.current
@@ -90,46 +110,65 @@ fun YumaAmbientCanvas(
     val snowPool = remember { createSnowPool() }
 
     val shouldAnimate = preset != YumaCanvasPreset.None &&
-        preset != YumaCanvasPreset.DotGrid &&
+        (preset != YumaCanvasPreset.DotGrid || dotGridWave) &&
         !isObscured &&
         !disableAnimations
 
     LaunchedEffect(lifecycleOwner, shouldAnimate, preset) {
         if (!shouldAnimate) return@LaunchedEffect
         lifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
+            var lastTickNanos = -1L
             while (true) {
+                val frameNanos = withFrameNanos { it }
+                if (lastTickNanos < 0L) {
+                    lastTickNanos = frameNanos
+                    continue
+                }
+                val elapsedNs = frameNanos - lastTickNanos
+                if (elapsedNs < TICK_INTERVAL_NS) continue
+                lastTickNanos = frameNanos
+
                 val targetPlay = if (currentIsPlaying) 1f else 0f
                 val nextBlend = playBlendState.floatValue + (targetPlay - playBlendState.floatValue) * 0.08f
                 playBlendState.floatValue = nextBlend
 
-                val speedScale = 0.45f + nextBlend * 0.55f
-                timeState.floatValue = (timeState.floatValue + TICK_DT_SEC * speedScale) % TIME_WRAP_SEC
-                delay(TICK_INTERVAL_MS)
+                val speedScale = if (preset == YumaCanvasPreset.DotGrid) {
+                    1f
+                } else {
+                    0.45f + nextBlend * 0.55f
+                }
+                val tickDtSec = (elapsedNs * 1e-9f).coerceIn(0f, MAX_TICK_DT_SEC)
+                timeState.floatValue = (timeState.floatValue + tickDtSec * speedScale) % TIME_WRAP_SEC
             }
         }
     }
 
     val colorScheme = MaterialTheme.colorScheme
+    val brightnessFactor = brightness.coerceIn(0f, 1.5f)
     val backgroundColor = if (pureBlack) PureBlackColor else colorScheme.background
     val primaryColor = colorScheme.primary
     val secondaryColor = colorScheme.secondary
     val tertiaryColor = colorScheme.tertiary
     val containerColor = colorScheme.primaryContainer
+    val auroraColors = listOf(primaryColor, secondaryColor, tertiaryColor, containerColor).mapIndexed { index, color ->
+        if (color.isMutedNeutral()) AuroraFallbackColors[index] else color
+    }
     val snowColor = colorScheme.onBackground
     val signalColor = colorScheme.primary
-    val dotGridColor = colorScheme.onSurface.copy(alpha = 0.06f)
+    val dotGridColor = colorScheme.onSurface.copy(alpha = (0.10f * brightnessFactor).coerceIn(0f, 1f))
+    val dotGridWaveColor = primaryColor.copy(alpha = (0.55f * brightnessFactor).coerceIn(0f, 1f))
 
     Box(
         modifier = modifier
             .clipToBounds()
             .drawWithCache {
                 val blobRadius = max(size.width, size.height).coerceAtLeast(1f) * 0.55f
-                val blobAlpha = if (pureBlack) 0.18f else 0.24f
+                val blobAlpha = ((if (pureBlack) 0.18f else 0.24f) * brightnessFactor).coerceIn(0f, 1f)
                 val auroraBrushes = listOf(
-                    primaryColor.copy(alpha = blobAlpha),
-                    secondaryColor.copy(alpha = blobAlpha * 0.85f),
-                    tertiaryColor.copy(alpha = blobAlpha * 0.8f),
-                    containerColor.copy(alpha = blobAlpha * 0.7f),
+                    auroraColors[0].copy(alpha = blobAlpha),
+                    auroraColors[1].copy(alpha = blobAlpha * 0.85f),
+                    auroraColors[2].copy(alpha = blobAlpha * 0.8f),
+                    auroraColors[3].copy(alpha = blobAlpha * 0.7f),
                 ).map { centerColor ->
                     Brush.radialGradient(
                         colors = listOf(centerColor, centerColor.copy(alpha = 0f)),
@@ -146,9 +185,34 @@ fun YumaAmbientCanvas(
                 val activeAmpPx = 16.dp.toPx()
 
                 val dotGridStepPx = 18.dp.toPx().coerceAtLeast(4f)
-                val dotGridRadiusPx = 1.dp.toPx()
+                val dotGridRadiusPx = 1.5.dp.toPx()
+                val dotGridDiameterPx = dotGridRadiusPx * 2f
                 val dotGridCols = (size.width / dotGridStepPx).toInt()
                 val dotGridRows = (size.height / dotGridStepPx).toInt()
+                val dotGridColCount = dotGridCols + 1
+                val dotGridDotCount = dotGridColCount * (dotGridRows + 1)
+                val dotGridHalfStep = dotGridStepPx * 0.5f
+                val dotGridOffsets: List<Offset> = List(dotGridDotCount) { index ->
+                    val row = index / dotGridColCount
+                    val col = index % dotGridColCount
+                    Offset(col * dotGridStepPx + dotGridHalfStep, row * dotGridStepPx + dotGridHalfStep)
+                }
+                val dotGridPhases = FloatArray(dotGridDotCount) { index ->
+                    val row = index / dotGridColCount
+                    val col = index % dotGridColCount
+                    col * 0.22f + row * 0.18f
+                }
+                val dotGridBucketColors = Array(DOT_GRID_BUCKET_COUNT) { bucket ->
+                    lerp(dotGridColor, dotGridWaveColor, bucket / (DOT_GRID_BUCKET_COUNT - 1).toFloat())
+                }
+                val dotGridBucketDiameters = FloatArray(DOT_GRID_BUCKET_COUNT) { bucket ->
+                    val highlight = bucket / (DOT_GRID_BUCKET_COUNT - 1).toFloat()
+                    dotGridDiameterPx * (1f + highlight * 0.7f)
+                }
+                val dotGridBuckets = Array(DOT_GRID_BUCKET_COUNT) { bucket ->
+                    val capacity = if (bucket == 0) dotGridDotCount else dotGridDotCount / DOT_GRID_BUCKET_COUNT + 1
+                    ArrayList<Offset>(capacity)
+                }
 
                 onDrawBehind {
                     drawRect(color = backgroundColor)
@@ -164,6 +228,7 @@ fun YumaAmbientCanvas(
                                     brush = auroraBrushes[i],
                                     radius = blobRadius,
                                     center = Offset.Zero,
+                                    blendMode = BlendMode.Plus,
                                 )
                             }
                         }
@@ -178,7 +243,7 @@ fun YumaAmbientCanvas(
                             val yPx = yFrac * size.height
                             val pxSize = p.sizeDp * density
                             drawRect(
-                                color = snowColor.copy(alpha = p.alpha),
+                                color = snowColor.copy(alpha = (p.alpha * brightnessFactor).coerceIn(0f, 1f)),
                                 topLeft = Offset(xPx, yPx),
                                 size = Size(pxSize, pxSize),
                             )
@@ -217,16 +282,36 @@ fun YumaAmbientCanvas(
                         }
 
                         YumaCanvasPreset.DotGrid -> {
-                            val halfStep = dotGridStepPx * 0.5f
-                            for (row in 0..dotGridRows) {
-                                val y = row * dotGridStepPx + halfStep
-                                for (col in 0..dotGridCols) {
-                                    val x = col * dotGridStepPx + halfStep
-                                    drawCircle(
+                            if (!dotGridWave) {
+                                if (dotGridOffsets.isNotEmpty()) {
+                                    drawPoints(
+                                        points = dotGridOffsets,
+                                        pointMode = PointMode.Points,
                                         color = dotGridColor,
-                                        radius = dotGridRadiusPx,
-                                        center = Offset(x, y),
+                                        strokeWidth = dotGridDiameterPx,
+                                        cap = StrokeCap.Round,
                                     )
+                                }
+                            } else {
+                                for (bucket in dotGridBuckets) bucket.clear()
+                                val tPhase = timeState.floatValue * 1.15f
+                                for (index in 0 until dotGridDotCount) {
+                                    val wave = sin(dotGridPhases[index] - tPhase)
+                                    val highlight = ((wave - 0.55f) * 2.2222223f).coerceIn(0f, 1f)
+                                    val bucket = (highlight * 7f + 0.5f).toInt().coerceIn(0, DOT_GRID_BUCKET_COUNT - 1)
+                                    dotGridBuckets[bucket].add(dotGridOffsets[index])
+                                }
+                                for (bucket in 0 until DOT_GRID_BUCKET_COUNT) {
+                                    val points = dotGridBuckets[bucket]
+                                    if (points.isNotEmpty()) {
+                                        drawPoints(
+                                            points = points,
+                                            pointMode = PointMode.Points,
+                                            color = dotGridBucketColors[bucket],
+                                            strokeWidth = dotGridBucketDiameters[bucket],
+                                            cap = StrokeCap.Round,
+                                        )
+                                    }
                                 }
                             }
                         }

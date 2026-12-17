@@ -6,8 +6,8 @@
     <string name="albums">البومات</string>
     <string name="playlists">مجموعہ گیت</string>
     <plurals name="n_selected">
-        <item quantity="one">%d منتخب</item>
-        <item quantity="other">%d منتخب</item>
+        <item quantity="one">مُقَرَّر شُدَہ</item>
+        <item quantity="other">d% مُقَرَّر شُدَہ</item>
     </plurals>
     <string name="history">سرگزشت</string>
     <string name="stats">اَعْداد و شُمار</string>

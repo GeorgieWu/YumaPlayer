@@ -48,35 +48,16 @@ internal fun JsonObject.parseAccountChannelDataSyncId(): String? =
         ?: this["serviceEndpoint"]?.findDelegationValue())
         ?.normalizeAccountChannelDataSyncId()
 
-internal fun JsonElement.findAccountDataSyncId(): String? =
-    findMainAppWebDataSyncId()
-        ?: objectsNamed("accountItemRenderer")
-            .mapNotNull { renderer ->
-                val isDisabled = renderer.booleanValue("isDisabled") ?: false
-                val hasChannel = renderer.booleanValue("hasChannel") ?: true
-                if (isDisabled || !hasChannel) return@mapNotNull null
-
-                renderer.parseAccountChannelDataSyncId()?.let { dataSyncId ->
-                    dataSyncId to (renderer.booleanValue("isSelected") ?: false)
-                }
-            }.sortedByDescending { (_, isSelected) -> isSelected }
-            .firstOrNull()
-            ?.first
-
-private fun JsonElement.findMainAppWebDataSyncId(): String? {
-    val context = (this as? JsonObject)
+internal fun JsonElement.findMainAppWebDataSyncId(): String? =
+    (this as? JsonObject)
         ?.get("responseContext")
         ?.jsonObjectOrNull()
         ?.get("mainAppWebResponseContext")
         ?.jsonObjectOrNull()
-        ?: return null
-
-    // YouTube's response context uses datasyncId; retain the older camel-case alias.
-    return sequenceOf("datasyncId", "dataSyncId")
-        .mapNotNull { key ->
-            context[key]?.jsonPrimitiveOrNull()?.contentOrNull?.normalizeAccountChannelDataSyncId()
-        }.firstOrNull()
-}
+        ?.get("dataSyncId")
+        ?.jsonPrimitiveOrNull()
+        ?.contentOrNull
+        ?.normalizeAccountChannelDataSyncId()
 
 internal fun JsonElement.objectsNamed(name: String): Sequence<JsonObject> =
     sequence {

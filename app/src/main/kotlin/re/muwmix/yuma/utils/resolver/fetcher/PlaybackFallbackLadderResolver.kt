@@ -124,7 +124,7 @@ internal object PlaybackFallbackLadderResolver {
         }
         val metadataClient = metadataResult?.metadataClient
 
-        val preferredYouTubeClient = PlaybackClientSelector.resolvePreferredPlaybackClient(preferredStreamClient, authState, videoId)
+        val preferredYouTubeClient = PlaybackClientSelector.resolvePreferredPlaybackClient(preferredStreamClient, authState)
         if (
             preferredYouTubeClient == WEB_REMIX &&
             preferredStreamClient == PlayerStreamClient.ANDROID_VR &&
@@ -140,7 +140,6 @@ internal object PlaybackFallbackLadderResolver {
             PlaybackClientSelector.buildStreamClientOrder(
                 preferredStreamClient = preferredStreamClient,
                 authState = authState,
-                videoId = videoId,
                 includeVisionOs = allowVisionOs,
             )
         if (re.muwmix.yuma.BuildConfig.DEBUG) {
@@ -157,7 +156,7 @@ internal object PlaybackFallbackLadderResolver {
                     StreamUrlCache.isStreamClientTemporarilyBlocked(
                         videoId = videoId,
                         clientKey = StreamClientUtils.buildClientKey(client),
-                        authFingerprint = authState.streamCacheFingerprint,
+                        authFingerprint = authState.fingerprint,
                     )
                 if (blocked) {
                     Timber.tag(TAG).w("Temporarily blocked stream client for $videoId: ${PlaybackClientSelector.describeClient(client)}")
@@ -274,7 +273,7 @@ internal object PlaybackFallbackLadderResolver {
                         )
                     val shouldUseWebRemix =
                         repairedAuthState.hasPlaybackLoginContext &&
-                            PlaybackAuthCoordinator.hasCompleteWebPlaybackPoToken(repairedAuthState, videoId) &&
+                            PlaybackAuthCoordinator.hasCompleteWebPlaybackPoToken(repairedAuthState) &&
                             client != WEB_REMIX
 
                     if (repairedAuthState.fingerprint != authState.fingerprint || shouldUseWebRemix) {

@@ -9,12 +9,12 @@ import java.net.ConnectException
 import java.net.SocketTimeoutException
 import java.net.UnknownHostException
 
-internal fun PlaybackAuthState.resolveExtractorPoToken(videoId: String): String? =
-    resolveExtractorGvsToken(videoId)
+internal fun PlaybackAuthState.resolveExtractorPoToken(): String? =
+    resolveExtractorGvsToken()
         ?: poTokenPlayer.normalizeExtractorRequestValue()
 
-internal fun PlaybackAuthState.resolveExtractorGvsToken(videoId: String): String? =
-    resolveGvsPoToken(videoId = videoId).normalizeExtractorRequestValue()
+internal fun PlaybackAuthState.resolveExtractorGvsToken(): String? =
+    resolveGvsPoToken().normalizeExtractorRequestValue()
         ?: poTokenGvs.normalizeExtractorRequestValue()
         ?: poToken.normalizeExtractorRequestValue()
 

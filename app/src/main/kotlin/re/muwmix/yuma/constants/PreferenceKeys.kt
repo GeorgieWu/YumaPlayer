@@ -104,6 +104,7 @@ val RandomHomeBackgroundOnStartupKey = booleanPreferencesKey("randomHomeBackgrou
 val HomeBackgroundParallaxEnabledKey = booleanPreferencesKey("homeBackgroundParallaxEnabled")
 val HomeBackgroundParallaxStrengthKey = floatPreferencesKey("homeBackgroundParallaxStrength")
 val HomeBackgroundBrightnessKey = floatPreferencesKey("homeBackgroundBrightness")
+val DotGridWaveKey = booleanPreferencesKey("dot_grid_wave")
 val GraphicsPresetAppliedKey = booleanPreferencesKey("graphicsPresetApplied")
 val RecapDismissedYearKey = intPreferencesKey("recapDismissedYear")
 
@@ -408,6 +409,38 @@ enum class AudioPassMode(val minSdk: Int) {
 val MaxImageCacheSizeKey = intPreferencesKey("maxImageCacheSize")
 val SmartTrimmerKey = booleanPreferencesKey("smartTrimmer")
 val MaxSongCacheSizeKey = intPreferencesKey("maxSongCacheSize")
+val SongCacheQualityKey = stringPreferencesKey("songCacheQuality")
+
+enum class SongCacheQuality {
+    SAME_AS_STREAMING,
+    LOW,
+    HIGH,
+    HIGHEST,
+    FLAC_CD,
+    FLAC_HI_RES,
+    FLAC_MAX,
+    ;
+
+    fun toFlacQualityOrNull(): FlacQuality? = when (this) {
+        FLAC_CD -> FlacQuality.CD
+        FLAC_HI_RES -> FlacQuality.HI_RES
+        FLAC_MAX -> FlacQuality.MAX
+        else -> null
+    }
+
+    fun toAudioQualityOrNull(): AudioQuality? = when (this) {
+        LOW -> AudioQuality.LOW
+        HIGH -> AudioQuality.HIGH
+        HIGHEST -> AudioQuality.HIGHEST
+        else -> null
+    }
+
+    fun preferredPlaybackSource(): PlaybackSource? = when {
+        toAudioQualityOrNull() != null -> PlaybackSource.YT_MUSIC
+        toFlacQualityOrNull() != null -> PlaybackSource.FLAC
+        else -> null
+    }
+}
 val MaxCanvasCacheSizeKey = intPreferencesKey("maxCanvasCacheSize")
 val StorageFolderIdKey = stringPreferencesKey("storageFolderId")
 val StorageFolderTreeUriKey = stringPreferencesKey("storageFolderTreeUri")
@@ -821,6 +854,8 @@ val EnableLosslessKey = booleanPreferencesKey("enable_lossless")
 val EnableMonochromeKey = booleanPreferencesKey("enable_monochrome")
 val EnableQobuzKey = booleanPreferencesKey("enable_qobuz")
 val MonochromeServersKey = stringPreferencesKey("monochrome_servers")
+val MonochromeSessionKey = stringPreferencesKey("flac_kv_mono_session")
+val MonochromeSessionExpiresKey = stringPreferencesKey("flac_kv_mono_session_expires")
 val LosslessProviderOrderKey = stringPreferencesKey("lossless_provider_order")
 val MemoryCacheToggleKey = booleanPreferencesKey("memory_cache_toggle")
 val DownloadLocationUriKey = stringPreferencesKey("download_location_uri")
@@ -937,6 +972,7 @@ val CountryCodeToName =
 // App rating / star prompt preferences
 val LaunchCountKey = intPreferencesKey("launch_count")
 val OnboardingCompletedKey = booleanPreferencesKey("onboarding_completed")
+val FullPlayerTutorialCompletedKey = booleanPreferencesKey("full_player_tutorial_completed")
 val HasPressedStarKey = booleanPreferencesKey("has_pressed_star")
 val RemindAfterKey = intPreferencesKey("remind_after")
 
@@ -973,6 +1009,12 @@ val SponsorBlockApiUrlKey = stringPreferencesKey("sponsorBlockApiUrl")
 
 val AddonRepositoriesKey = stringPreferencesKey("addonRepositories")
 
-val AmbientCanvasPresetKey = stringPreferencesKey("ambientCanvasPreset")
-
 val DislikedSongIdsKey = stringSetPreferencesKey("dislikedSongIds")
+
+// YouTube Video Player preferences
+val YouTubeVideoEnabledKey = booleanPreferencesKey("youtubeVideoEnabled")
+val VideoQualityKey = stringPreferencesKey("videoQuality")
+val AutoPlayVideoModeKey = booleanPreferencesKey("autoPlayVideoMode")
+val VideoKeepScreenOnKey = booleanPreferencesKey("videoKeepScreenOn")
+val VideoModeWholeVideoKey = booleanPreferencesKey("videoModeWholeVideo")
+val LandscapeUnlockedKey = booleanPreferencesKey("landscapeUnlocked")

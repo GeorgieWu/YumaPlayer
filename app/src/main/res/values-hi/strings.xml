@@ -6,8 +6,8 @@
     <string name="albums">एल्बम</string>
     <string name="playlists">प्लेलिस्ट</string>
     <plurals name="n_selected">
-        <item quantity="one">%d चयनित</item>
-        <item quantity="other">%d चयनित</item>
+        <item quantity="one">%d चयनित%d चयनित</item>
+        <item quantity="other">%d चयनित%d चयनित</item>
     </plurals>
     <string name="history">इतिहास</string>
     <string name="stats">आँकड़े</string>

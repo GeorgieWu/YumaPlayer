@@ -19,7 +19,6 @@ import re.muwmix.yuma.DebugActivity
 import re.muwmix.yuma.constants.*
 import re.muwmix.yuma.extensions.toEnum
 import re.muwmix.yuma.innertube.YouTube
-import re.muwmix.yuma.innertube.models.YouTubeLocale
 import re.muwmix.yuma.lyrics.SharedLyricsEngine
 import re.muwmix.yuma.scrobbling.LastFmServiceConfig
 import re.muwmix.yuma.ui.theme.ThemeSeedPalette
@@ -54,8 +53,9 @@ internal fun App.initializeDeferredAsync() {
             deviceGraphicsClassifier.applyDefaultPresetIfFirstRun()
             val prefs = dataStore.data.first()
 
-            val contentCountry = prefs[ContentCountryKey] ?: YouTubeLocale.DEFAULT_COUNTRY
-            YouTube.locale = YouTube.locale.copy(gl = contentCountry.toYouTubeRequestCountry())
+            prefs[ContentCountryKey]?.takeIf { it != SYSTEM_DEFAULT }?.let { country ->
+                YouTube.locale = YouTube.locale.copy(gl = country)
+            }
             prefs[ContentLanguageKey]?.takeIf { it != SYSTEM_DEFAULT }?.let { lang ->
                 YouTube.locale = YouTube.locale.copy(hl = lang)
             }
@@ -159,9 +159,9 @@ internal fun App.initializeDeferredAsync() {
             .map { it.toPlaybackAuthState() }
             .distinctUntilChanged()
             .collect { authState ->
-                val previousFingerprint = YouTube.currentPlaybackAuthState().streamCacheFingerprint
-                if (previousFingerprint != authState.streamCacheFingerprint) {
-                    YouTube.authState = authState
+                val previousFingerprint = YouTube.currentPlaybackAuthState().fingerprint
+                YouTube.authState = authState
+                if (previousFingerprint != authState.fingerprint) {
                     YTPlayerUtils.clearPlaybackAuthCaches()
                     val newSessionId = authState.sessionId
                     if (!newSessionId.isNullOrBlank()) {

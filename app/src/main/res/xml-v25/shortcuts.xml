@@ -8,7 +8,7 @@
         <intent
             android:action="re.muwmix.yuma.action.SEARCH"
             android:targetClass="re.muwmix.yuma.MainActivity"
-            android:targetPackage="@string/shortcut_target_package" />
+            android:targetPackage="re.muwmix.yuma" />
     </shortcut>
     <shortcut
         android:enabled="true"
@@ -18,7 +18,7 @@
         <intent
             android:action="re.muwmix.yuma.action.LIBRARY"
             android:targetClass="re.muwmix.yuma.MainActivity"
-            android:targetPackage="@string/shortcut_target_package" />
+            android:targetPackage="re.muwmix.yuma" />
     </shortcut>
     <shortcut
         android:enabled="true"
@@ -28,6 +28,6 @@
         <intent
             android:action="re.muwmix.yuma.action.MUSIC_RECOGNITION"
             android:targetClass="re.muwmix.yuma.MainActivity"
-            android:targetPackage="@string/shortcut_target_package" />
+            android:targetPackage="re.muwmix.yuma" />
     </shortcut>
 </shortcuts>

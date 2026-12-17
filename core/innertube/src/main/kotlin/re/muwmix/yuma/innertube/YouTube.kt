@@ -6,6 +6,7 @@
 
 package re.muwmix.yuma.innertube
 
+import io.ktor.client.statement.bodyAsText
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
 import re.muwmix.yuma.innertube.models.AccountChannel
@@ -94,15 +95,14 @@ object YouTube : YouTubeSearchFacade by SearchClient, YouTubePlayerFacade by Pla
     fun hasLoginCookie(): Boolean = AuthSessionStore.hasLoginCookie()
     fun hasPlaybackLoginContext(): Boolean = AuthSessionStore.hasPlaybackLoginContext()
 
-    internal fun resolveGvsPoToken(authState: PlaybackAuthState = currentPlaybackAuthState(), videoId: String? = null): String? =
-        PlayerClient.resolveGvsPoToken(authState, videoId)
+    internal fun resolveGvsPoToken(authState: PlaybackAuthState = currentPlaybackAuthState()): String? =
+        PlayerClient.resolveGvsPoToken(authState)
 
     internal fun appendGvsPoToken(
         url: String,
         client: YouTubeClient? = null,
         authState: PlaybackAuthState = currentPlaybackAuthState(),
-        videoId: String? = null,
-    ): String = PlayerClient.appendGvsPoToken(url, client, authState, videoId)
+    ): String = PlayerClient.appendGvsPoToken(url, client, authState)
 
     // Browse operations
     suspend fun album(browseId: String, withSongs: Boolean = true): Result<AlbumPage> =
@@ -193,16 +193,38 @@ object YouTube : YouTubeSearchFacade by SearchClient, YouTubePlayerFacade by Pla
 
     // Account operations
     suspend fun accountInfo(): Result<AccountInfo> = AuthSessionStore.accountInfo()
-    /** Verify a supplied login snapshot without changing the active account context. */
-    suspend fun accountInfo(authState: PlaybackAuthState): Result<AccountInfo> =
-        AuthSessionStore.accountInfo(authState)
     suspend fun accountChannels(): Result<List<AccountChannel>> = AuthSessionStore.accountChannels()
-    suspend fun accountChannels(authState: PlaybackAuthState): Result<List<AccountChannel>> = AuthSessionStore.accountChannels(authState)
-    suspend fun accountDataSyncId(authState: PlaybackAuthState = currentPlaybackAuthState()): Result<String> = AuthSessionStore.accountDataSyncId(authState)
+    suspend fun accountDataSyncId(): Result<String> = AuthSessionStore.accountDataSyncId()
     suspend fun accountBanner(channelHandle: String): Result<String?> = AuthSessionStore.accountBanner(channelHandle)
-
-    fun updatePlaybackAuthState(transform: (PlaybackAuthState) -> PlaybackAuthState) = AuthSessionStore.updateAuthState(transform)
 
     typealias SearchFilter = re.muwmix.yuma.innertube.SearchFilter
     typealias LibraryFilter = re.muwmix.yuma.innertube.LibraryFilter
+
+    private val counterpartJson =
+        kotlinx.serialization.json.Json {
+            ignoreUnknownKeys = true
+            isLenient = true
+        }
+
+    suspend fun getMusicVideoCounterpart(
+        videoId: String,
+    ): Result<re.muwmix.yuma.innertube.musicvideo.MusicVideoCounterpart?> =
+        runCatching {
+            val response =
+                innerTube.next(
+                    client = YouTubeClient.WEB_REMIX,
+                    videoId = videoId,
+                    playlistId = null,
+                    playlistSetVideoId = null,
+                    index = null,
+                    params = null,
+                    enablePersistentPlaylistPanel = true,
+                    isAudioOnly = false,
+                )
+            val bodyText = response.bodyAsText()
+            val rootObj =
+                counterpartJson.parseToJsonElement(bodyText) as? kotlinx.serialization.json.JsonObject
+                    ?: return@runCatching null
+            re.muwmix.yuma.innertube.musicvideo.parseMusicVideoCounterpart(rootObj, videoId)
+        }
 }
