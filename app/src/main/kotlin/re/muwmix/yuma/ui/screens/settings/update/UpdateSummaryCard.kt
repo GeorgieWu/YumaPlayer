@@ -34,6 +34,7 @@ import re.muwmix.yuma.ui.component.YumaButtonVariant
 import re.muwmix.yuma.ui.settings.SettingsDimensions
 import re.muwmix.yuma.ui.theme.LocalYumaColors
 import re.muwmix.yuma.ui.theme.yumaGlassCard
+import re.muwmix.yuma.utils.Updater
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -103,7 +104,9 @@ internal fun UpdateSummaryCard(
                 horizontalArrangement = Arrangement.spacedBy(SettingsDimensions.SegmentedItemGap),
                 verticalArrangement = Arrangement.spacedBy(SettingsDimensions.SegmentedItemGap),
             ) {
-                StatusBadgeChip(text = channelLabel, iconRes = R.drawable.tune, containerColor = MaterialTheme.colorScheme.secondaryContainer, contentColor = MaterialTheme.colorScheme.onSecondaryContainer)
+                if (Updater.hasSelectableChannels) {
+                    StatusBadgeChip(text = channelLabel, iconRes = R.drawable.tune, containerColor = MaterialTheme.colorScheme.secondaryContainer, contentColor = MaterialTheme.colorScheme.onSecondaryContainer)
+                }
                 StatusBadgeChip(
                     text = supportingText,
                     iconRes = if (isUpdateAvailable) R.drawable.download else R.drawable.check,

@@ -45,6 +45,19 @@ val hasReleaseSigningConfig =
             releaseKeyPassword != null
 
 val isCanary = findProperty("canary")?.toString()?.toBoolean() == true
+val forkCi = providers.gradleProperty("forkCi").map(String::toBooleanStrict).getOrElse(false)
+val forkVersionCode = providers.gradleProperty("forkVersionCode").orNull?.let { value ->
+    val code = value.toIntOrNull()
+    require(code != null && code in 100_000_000..2_100_000_000) {
+        "forkVersionCode must be between 100000000 and 2100000000"
+    }
+    code
+}
+if (forkCi) {
+    require(forkVersionCode != null) { "Fork CI requires forkVersionCode" }
+    require(hasReleaseSigningConfig) { "Fork CI requires the configured release signing key" }
+}
+
 val defaultYumaId = "re.muwmix.yumaplayer"
 val yumaApplicationId = (
     providers.gradleProperty("yumaApplicationId").orNull
@@ -78,6 +91,11 @@ android {
             if (dateCode != null) {
                 versionCode = dateCode
             }
+        }
+
+        forkVersionCode?.let { code ->
+            versionCode = code
+            versionName = "$versionName-fork.$code"
         }
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
@@ -127,11 +145,12 @@ android {
                 ).trim()
         buildConfigField("String", "NIGHTLY_BUILD_HASH", "\"$nightlyBuildHash\"")
         buildConfigField("String", "DISTRIBUTION", "\"gms\"")
-        // Published APKs cannot update a local build with a different installation ID.
-        buildConfigField("boolean", "UPDATER_AVAILABLE", (yumaApplicationId == defaultYumaId).toString())
+        buildConfigField("boolean", "FORK_UPDATES", forkCi.toString())
+        // Fork CI publishes a separate release feed for its installation ID.
+        buildConfigField("boolean", "UPDATER_AVAILABLE", (forkCi || yumaApplicationId == defaultYumaId).toString())
 
         ndk {
-            abiFilters += listOf("arm64-v8a", "armeabi-v7a", "x86_64")
+            abiFilters += if (forkCi) listOf("arm64-v8a") else listOf("arm64-v8a", "armeabi-v7a", "x86_64")
         }
     }
 
@@ -432,6 +451,13 @@ implementation(libs.androidx.foundation.layout)
 }
 
 androidComponents {
+    if (forkCi) {
+        beforeVariants(selector().all()) { variant ->
+            variant.enable = variant.buildType == "release" && variant.productFlavors.containsAll(
+                listOf("distribution" to "foss", "device" to "mobile", "abi" to "arm64"),
+            )
+        }
+    }
     onVariants(selector().all()) { variant ->
         variant.resValues.put(
             variant.makeResValueKey("string", "shortcut_target_package"),

@@ -55,7 +55,9 @@ internal fun UpdateScreenContent(
     useInAppUpdateInstaller: Boolean, onDownloadOrInstallFromSheet: () -> Unit,
     snackbarHostState: SnackbarHostState,
 ) {
-    val topBarSubtitle = if (updateChannel == UpdateChannel.NIGHTLY) {
+    val topBarSubtitle = if (!Updater.hasSelectableChannels) {
+        Updater.getUpdateRepository()
+    } else if (updateChannel == UpdateChannel.NIGHTLY) {
         stringResource(R.string.updates_subtitle_nightly)
     } else {
         stringResource(R.string.updates_subtitle_stable)
@@ -109,8 +111,10 @@ internal fun UpdateScreenContent(
                         checked = enableUpdateNotification, onCheckedChange = onEnableNotificationCheckedChange,
                     )
                 }
-                item {
-                    UpdateChannelPanel(updateChannel = updateChannel, onStableSelected = onStableSelected, onCanarySelected = onCanarySelected)
+                if (Updater.hasSelectableChannels) {
+                    item {
+                        UpdateChannelPanel(updateChannel = updateChannel, onStableSelected = onStableSelected, onCanarySelected = onCanarySelected)
+                    }
                 }
                 item {
                     AnimatedVisibility(visible = isNightlyChannel) {

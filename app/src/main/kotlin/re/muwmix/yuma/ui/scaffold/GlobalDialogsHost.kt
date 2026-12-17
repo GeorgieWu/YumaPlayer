@@ -183,10 +183,12 @@ fun BoxScope.GlobalDialogsHost(
     val uriHandler = LocalUriHandler.current
 
     var latestVersionName by remember { mutableStateOf(BuildConfig.VERSION_NAME) }
-    var latestUpdateChannel by remember { mutableStateOf(defaultUpdateChannel) }
+    var latestUpdateChannel by remember { mutableStateOf(Updater.effectiveUpdateChannel(defaultUpdateChannel)) }
     var latestImageUrl by remember { mutableStateOf<String?>(null) }
     var releaseNotes by remember { mutableStateOf<String?>(null) }
     var showUpdateSheet by remember { mutableStateOf(false) }
+    val isCanary = BuildConfig.VERSION_NAME.startsWith("canary.") || BuildConfig.NIGHTLY_BUILD_HASH.isNotBlank()
+    val expectedChannel = Updater.effectiveUpdateChannel(if (isCanary) UpdateChannel.DAILY_NIGHTLY else UpdateChannel.STABLE)
 
     LaunchedEffect(Unit) {
         while (playerConnection == null) {
@@ -197,25 +199,21 @@ fun BoxScope.GlobalDialogsHost(
         if (
             System.currentTimeMillis() - Updater.lastCheckTime > 1.days.inWholeMilliseconds
         ) {
-            val isCanary =
-                BuildConfig.VERSION_NAME.startsWith("canary.") ||
-                    BuildConfig.NIGHTLY_BUILD_HASH.isNotBlank()
-            val targetChannel = if (isCanary) UpdateChannel.DAILY_NIGHTLY else UpdateChannel.STABLE
             val releaseResult =
-                if (targetChannel == UpdateChannel.DAILY_NIGHTLY) {
+                if (expectedChannel == UpdateChannel.DAILY_NIGHTLY) {
                     Updater.getLatestCanaryReleaseInfo()
                 } else {
                     Updater.getLatestReleaseInfo()
                 }
             releaseResult.onSuccess { release ->
                 val versionName =
-                    if (targetChannel == UpdateChannel.DAILY_NIGHTLY) {
+                    if (expectedChannel == UpdateChannel.DAILY_NIGHTLY) {
                         Updater.getCanaryReleaseVersionName(release)
                     } else {
                         Updater.getReleaseVersionName(release)
                     }
                 if (Updater.isUpdateAvailable(versionName, BuildConfig.VERSION_NAME)) {
-                    latestUpdateChannel = targetChannel
+                    latestUpdateChannel = expectedChannel
                     latestImageUrl = release.imageUrl
                     releaseNotes = release.body
                     latestVersionName = versionName
@@ -226,10 +224,6 @@ fun BoxScope.GlobalDialogsHost(
     }
 
     LaunchedEffect(latestVersionName, latestUpdateChannel, updateChannel, splashDone) {
-        val isCanary =
-            BuildConfig.VERSION_NAME.startsWith("canary.") ||
-                BuildConfig.NIGHTLY_BUILD_HASH.isNotBlank()
-        val expectedChannel = if (isCanary) UpdateChannel.DAILY_NIGHTLY else UpdateChannel.STABLE
         if (
             splashDone &&
             latestUpdateChannel == expectedChannel &&
@@ -332,16 +326,8 @@ fun BoxScope.GlobalDialogsHost(
                     launchSingleTop = true
                 }
             } else {
-                val releaseUrl =
-                    if (latestUpdateChannel == UpdateChannel.DAILY_NIGHTLY) {
-                        Updater.getLatestCanaryDownloadUrl().ifBlank {
-                            "https://github.com/MuwMx/YumaCanary/releases/latest"
-                        }
-                    } else {
-                        Updater.getLatestDownloadUrl().ifBlank {
-                            "https://github.com/MuwMx/YumaPlayer/releases/latest"
-                        }
-                    }
+                val releaseUrl = Updater.getUpdateDownloadUrl(latestUpdateChannel)
+                    .ifBlank { Updater.getUpdateReleasePageUrl(latestUpdateChannel) }
                 try {
                     uriHandler.openUri(releaseUrl)
                 } catch (_: Exception) {
