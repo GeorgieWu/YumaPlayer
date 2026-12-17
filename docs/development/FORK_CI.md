@@ -79,12 +79,9 @@ Keep using the same signing key and workflow version-code sequence for updates.
 
 ## Scope
 
-Application features and upstream updates are integrated on `main`, then merged
-forward into `ci-build`. `ci-build` adds the fork build, signing, release and
-update-source integration. This updater integration is exclusive to `ci-build`;
-do not merge this branch back into `main`.
-See [the development guide](DEVELOPMENT_GUIDE.md#6-keep-fork-features-in-main)
-for the branch flow.
+`main` tracks upstream. Merge it into `ci-build` to refresh the application
+while retaining the fork's signing, package ID, release and update settings.
+Keep these changes on `ci-build` and do not merge them back into `main`.
 
 This branch keeps only the fork build workflow. It removes the upstream
 multi-variant, Debug/PR APK, Telegram, issue-closing, license-header, contributor

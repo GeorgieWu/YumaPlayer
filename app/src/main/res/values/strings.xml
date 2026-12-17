@@ -563,6 +563,8 @@
     <string name="home_background_parallax">Parallax</string>
     <string name="home_background_parallax_strength">Parallax strength</string>
     <string name="home_background_brightness">Brightness</string>
+    <string name="home_background_dot_grid_wave">Dot grid wave</string>
+    <string name="home_background_dot_grid_wave_desc">Animate dots with a calm diagonal wave</string>
     <string name="force_high_refresh_rate">Force high refresh rate</string>
     <string name="max_supported_refresh_rate">Max supported: %1$d Hz</string>
     <string name="blur_intensity">Blur intensity</string>
@@ -604,7 +606,7 @@
     <string name="playback_error_message">Message</string>
     <string name="playback_error_cause">Cause</string>
     <string name="content_language">Default content language</string>
-    <string name="content_country">YouTube region</string>
+    <string name="content_country">Default content country</string>
     <string name="system_default">System default</string>
     <string name="enable_proxy">Enable proxy</string>
     <string name="internet">Internet</string>
@@ -728,6 +730,14 @@
     <string name="max_image_cache_size">Max image cache size</string>
     <string name="clear_image_cache">Clear image cache</string>
     <string name="max_song_cache_size">Max song cache size</string>
+    <string name="song_cache_quality">Song cache quality</string>
+    <string name="song_cache_quality_same">Same as streaming</string>
+    <string name="song_cache_quality_low">Low (Opus)</string>
+    <string name="song_cache_quality_high">High (Opus)</string>
+    <string name="song_cache_quality_highest">Highest (Opus)</string>
+    <string name="song_cache_quality_flac_cd">FLAC CD (16-bit / 44.1 kHz)</string>
+    <string name="song_cache_quality_flac_hi_res">FLAC Hi-Res (24-bit / 96 kHz)</string>
+    <string name="song_cache_quality_flac_max">FLAC Max (Up to 24-bit / 192 kHz)</string>
     <string name="clear_song_cache">Clear song cache</string>
     <string name="clear_lyrics_cache">Clear lyrics cache</string>
     <string name="clear_lyrics_cache_confirm">Are you sure you want to clear all lyrics cache?</string>
@@ -1081,6 +1091,12 @@
     <string name="onboarding_community_telegram_title">Join Telegram</string>
     <string name="onboarding_community_telegram_desc">Chat with the community and get updates.</string>
     <string name="onboarding_community_donate_desc">Support ongoing development.</string>
+    <string name="onboarding_restore_button">Restore from backup</string>
+    <string name="onboarding_restore_invalid">Invalid or unsupported backup file</string>
+    <string name="full_player_tutorial_more_title">Customize player</string>
+    <string name="full_player_tutorial_more_desc">Tap here to open player options and visual effects</string>
+    <string name="full_player_tutorial_visuals_title">Interface &amp; Visuals</string>
+    <string name="full_player_tutorial_visuals_desc">Adjust blur, glow, and background styles here</string>
     <string name="you_might_like">You might like</string>
     <string name="refresh_suggestions">Refresh suggestions</string>
     <string name="you_might_like_source">Playlist recommendation source</string>
@@ -1390,8 +1406,6 @@
     <string name="canvas_cache_desc">Saved videos play offline. Oldest entries are removed when cache is full.</string>
     <string name="canvas_settings_load_failed">Could not load Canvas settings</string>
     <string name="canvas_settings_update_failed">Could not update Canvas settings</string>
-    <string name="login_missing_datasync_id">YouTube did not provide a DataSyncId. Login could not be completed.</string>
-    <string name="youtube_login_failed">YouTube login failed. Please try again.</string>
     <string name="settings_graphics_title">Graphics &amp; Performance</string>
     <string name="settings_graphics_summary">Blur, procedural backgrounds, refresh rate</string>
     <string name="settings_graphics_hud_title">Device Load &amp; GPU</string>
@@ -2192,6 +2206,7 @@
     <string name="provider_status_monochrome_default">FLAC · No account</string>
     <string name="provider_status_monochrome_relays">Custom relay · %1$d</string>
     <string name="provider_status_monochrome_disabled">Disabled</string>
+    <string name="provider_status_monochrome_working">Working · Session active</string>
     <string name="provider_status_qobuz_disabled">Disabled</string>
     <string name="provider_status_qobuz_ready">Hi-Res FLAC · Tokens</string>
     <string name="provider_status_qobuz_unconfigured">Not configured</string>
@@ -2204,6 +2219,9 @@
     <string name="server_status_checking">Checking…</string>
     <string name="server_status_online">Online · %1$d ms</string>
     <string name="server_status_unreachable">Unreachable</string>
+    <string name="monochrome_session_title">FLAC session</string>
+    <string name="monochrome_session_active_remaining">Active · %1$dh %2$dm left</string>
+    <string name="monochrome_session_inactive_desc">No active session</string>
     <string name="monochrome_builtin_server">Built-in server</string>
     <string name="monochrome_builtin_server_host">tracks.monochrome.st</string>
     <string name="monochrome_custom_relays">Custom relay servers</string>
@@ -2531,4 +2549,54 @@
     <string name="hero_label_yearly_rewrap">Yearly recap</string>
     <string name="hero_action_open_recap">Open recap</string>
     <string name="hero_action_view">View</string>
+
+    <!-- YouTube Video Player -->
+    <string name="song_mode">Song</string>
+    <string name="video_mode">Video</string>
+    <string name="video_player_section">Video Player</string>
+    <string name="video_player_enable">YouTube video player</string>
+    <string name="video_player_enable_desc">Show Song / Video toggle in the player. Runs a muted dual-player video canvas synced to the main audio without interrupting playback, DSP, or crossfade.</string>
+    <string name="video_mode_toggle_title">Video mode</string>
+    <string name="video_mode_on">On</string>
+    <string name="video_mode_off">Off</string>
+    <string name="video_quality_title">Video quality</string>
+    <string name="video_quality">Video quality</string>
+    <string name="video_quality_auto">Auto (720p Wi-Fi / 480p mobile)</string>
+    <string name="video_quality_360p">360p</string>
+    <string name="video_quality_480p">480p</string>
+    <string name="video_quality_720p">720p HD</string>
+    <string name="video_quality_1080p">1080p Full HD</string>
+    <string name="video_resize_mode">Video aspect fit</string>
+    <string name="video_resize_fit">Fit (16:9 letterbox)</string>
+    <string name="video_resize_fill">Fill (crop to frame)</string>
+    <string name="video_auto_start">Start tracks in Video mode</string>
+    <string name="video_auto_start_desc">Default new YouTube tracks to Video mode instead of Song mode</string>
+    <string name="video_keep_screen_on">Keep screen on during video</string>
+    <string name="video_keep_screen_on_desc">Prevent screen timeout while watching YouTube video</string>
+    <string name="video_loading">Loading YouTube video…</string>
+    <string name="video_unavailable">Video stream unavailable</string>
+    <string name="video_no_official_fallback">No official music video available — playing audio</string>
+    <string name="media_info_video_quality">Video quality</string>
+    <string name="media_info_official_video_id">Official video ID</string>
+    <string name="media_info_bit_depth">Bit depth</string>
+    <string name="video_retry">Retry</string>
+    <string name="video_fullscreen">Fullscreen video</string>
+    <string name="video_exit_fullscreen">Exit fullscreen</string>
+    <string name="video_opus_audio_badge">OPUS</string>
+    <string name="video_mode_finding">Finding video…</string>
+    <string name="video_mode_no_video">No video for this track</string>
+    <string name="video_mode_no_lyrics">No lyrics</string>
+    <string name="video_mode_exit_full_screen">Exit fullscreen</string>
+    <string name="video_mode_close_player">Close player</string>
+    <string name="video_mode_volume">Volume</string>
+    <string name="video_mode_whole_video">Show whole video</string>
+    <string name="video_mode_lyrics">Lyrics</string>
+    <string name="video_mode_queue">Queue</string>
+    <string name="video_quality_auto_now">Auto · %1$s</string>
+    <plurals name="video_mode_seek_seconds">
+        <item quantity="one">%1$d second</item>
+        <item quantity="other">%1$d seconds</item>
+    </plurals>
+    <string name="player_mode_canvas">Canvas</string>
+    <string name="player_mode_cover">Cover</string>
 </resources>

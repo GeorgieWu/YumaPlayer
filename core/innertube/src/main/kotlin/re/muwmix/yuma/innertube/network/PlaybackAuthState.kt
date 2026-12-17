@@ -19,19 +19,7 @@ data class PlaybackAuthState(
     val poTokenGvs: String? = null,
     val poTokenPlayer: String? = null,
     val webClientPoTokenEnabled: Boolean = false,
-    private val generatedVideoPoTokens: GeneratedVideoPoTokens? = null,
 ) {
-    data class GeneratedVideoPoTokens internal constructor(
-        internal val session: Triple<String?, String?, String?>,
-        internal val tokens: Map<String, String>,
-    )
-
-    private val sessionKey get() = Triple(cookie, visitorData, dataSyncId)
-    private val currentVideoPoTokens
-        get() = generatedVideoPoTokens?.takeIf { it.session == sessionKey }?.tokens.orEmpty()
-
-    fun isSameSession(other: PlaybackAuthState): Boolean = sessionKey == other.sessionKey
-
     val hasLoginCookie: Boolean
         get() = hasYouTubeLoginCookie(cookie)
 
@@ -59,22 +47,6 @@ data class PlaybackAuthState(
                     poTokenGvs.orEmpty(),
                     poTokenPlayer.orEmpty(),
                     webClientPoTokenEnabled.toString(),
-                ).plus(currentVideoPoTokens.toSortedMap().flatMap { (id, token) -> listOf(id, token) })
-                    .joinToString(separator = "\u0000"),
-            )
-
-    /** Session and manual configuration identity, independent of generated video tokens. */
-    val streamCacheFingerprint: String
-        get() =
-            sha1(
-                listOf(
-                    cookie.orEmpty(),
-                    visitorData.orEmpty(),
-                    dataSyncId.orEmpty(),
-                    poToken.orEmpty(),
-                    poTokenGvs.orEmpty(),
-                    poTokenPlayer.orEmpty(),
-                    webClientPoTokenEnabled.toString(),
                 ).joinToString(separator = "\u0000"),
             )
 
@@ -86,48 +58,26 @@ data class PlaybackAuthState(
             poToken = poToken.normalizeAuthValue(),
             poTokenGvs = poTokenGvs.normalizeAuthValue(),
             poTokenPlayer = poTokenPlayer.normalizeAuthValue(),
-        ).let { normalized ->
-            if (generatedVideoPoTokens == null || generatedVideoPoTokens.session == normalized.sessionKey) normalized
-            else normalized.copy(generatedVideoPoTokens = null)
-        }
-
-    fun withVideoPoToken(videoId: String, token: String): PlaybackAuthState {
-        val normalizedToken = token.normalizeAuthValue() ?: return this
-        val tokens = currentVideoPoTokens.toMutableMap()
-        tokens.remove(videoId)
-        tokens[videoId] = normalizedToken
-        if (tokens.size > MAX_VIDEO_PO_TOKENS) tokens.remove(tokens.keys.first())
-        return copy(generatedVideoPoTokens = GeneratedVideoPoTokens(sessionKey, tokens))
-    }
-
-    fun withoutVideoPoTokens(videoId: String): PlaybackAuthState {
-        if (videoId !in currentVideoPoTokens) return this
-        val remaining = currentVideoPoTokens - videoId
-        return copy(generatedVideoPoTokens = remaining.takeIf { it.isNotEmpty() }?.let { GeneratedVideoPoTokens(sessionKey, it) })
-    }
-
-    private fun generatedPoToken(videoId: String?): String? = videoId?.let { currentVideoPoTokens[it] }
-
-    fun isWebPoTokenEnabledFor(videoId: String?): Boolean = webClientPoTokenEnabled || generatedPoToken(videoId) != null
+        )
 
     fun resolvePlayerPoToken(
         client: YouTubeClient,
         explicitPoToken: String? = null,
-        videoId: String? = null,
     ): String? {
         val explicit = explicitPoToken.normalizeAuthValue()
         if (explicit != null) return explicit
+        if (!webClientPoTokenEnabled) return null
         if (!needsServiceIntegrity(client)) return null
-        return generatedPoToken(videoId) ?: if (webClientPoTokenEnabled) poTokenPlayer ?: poToken else null
+        return poTokenPlayer ?: poToken
     }
 
-    fun resolveGvsPoToken(client: YouTubeClient? = null, videoId: String? = null): String? {
+    fun resolveGvsPoToken(client: YouTubeClient? = null): String? {
         if (client != null && !needsServiceIntegrity(client)) return null
-        return generatedPoToken(videoId) ?: if (webClientPoTokenEnabled) poTokenGvs ?: poToken else null
+        if (!webClientPoTokenEnabled) return null
+        return poTokenGvs ?: poToken
     }
 
     companion object {
-        private const val MAX_VIDEO_PO_TOKENS = 8
         val EMPTY = PlaybackAuthState()
 
         fun needsServiceIntegrity(client: YouTubeClient): Boolean {

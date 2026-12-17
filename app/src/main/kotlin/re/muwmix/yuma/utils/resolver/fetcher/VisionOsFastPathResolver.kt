@@ -91,9 +91,9 @@ internal object VisionOsFastPathResolver {
 
                     for (candidate in candidates) {
                         if (PlaybackFormatSelector.isLikelyPreview(candidate, expectedDurationMs)) continue
-                        if (PlaybackFormatSelector.shouldSkipCipheredWebCandidate(VISIONOS, candidate, authState, videoId)) continue
+                        if (PlaybackFormatSelector.shouldSkipCipheredWebCandidate(VISIONOS, candidate, authState)) continue
 
-                        val cached = StreamUrlCache.getValidCachedStreamUrl(videoId, authState.streamCacheFingerprint)
+                        val cached = StreamUrlCache.getValidCachedStreamUrl(videoId, authState.fingerprint)
                         val candidateUrl =
                             if (cached != null && cached.itag == candidate.itag) {
                                 cached.url
@@ -120,7 +120,7 @@ internal object VisionOsFastPathResolver {
                             url = selectedUrl,
                             itag = selectedFormat.itag,
                             expiresInSeconds = streamExpiresInSeconds,
-                            authFingerprint = authState.streamCacheFingerprint,
+                            authFingerprint = authState.fingerprint,
                         )
 
                         val formatType = when {
@@ -159,7 +159,7 @@ internal object VisionOsFastPathResolver {
                             selectedFormat,
                             selectedUrl,
                             streamExpiresInSeconds,
-                            authState.streamCacheFingerprint,
+                            authState.fingerprint,
                         )
                     }
                 }

@@ -17,8 +17,12 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.launch
+import re.muwmix.yuma.auth.CompleteYouTubeLoginUseCase
+import re.muwmix.yuma.auth.MissingYouTubeDataSyncIdException
+import re.muwmix.yuma.auth.SaveYouTubePoTokenUseCase
+import re.muwmix.yuma.auth.UpdateYouTubeLoginContextUseCase
 import re.muwmix.yuma.innertube.PlaybackAuthState
-import re.muwmix.yuma.innertube.utils.hasYouTubeLoginCookie
+import timber.log.Timber
 import javax.inject.Inject
 
 sealed interface LoginScreenState {
@@ -57,6 +61,8 @@ class LoginViewModel
     @Inject
     constructor(
         private val completeYouTubeLogin: CompleteYouTubeLoginUseCase,
+        private val updateYouTubeLoginContext: UpdateYouTubeLoginContextUseCase,
+        private val saveYouTubePoToken: SaveYouTubePoTokenUseCase,
     ) : ViewModel() {
         private val _screenState = MutableStateFlow<LoginScreenState>(LoginScreenState.Empty)
         val screenState: StateFlow<LoginScreenState> = _screenState.asStateFlow()
@@ -66,47 +72,41 @@ class LoginViewModel
 
         private var latestVisitorData: String? = null
         private var latestDataSyncId: String? = null
-        private var latestPoToken: String? = null
         private var loginJob: Job? = null
         private var activeCookie: String? = null
         private var completedCookie: String? = null
 
         fun onVisitorDataExtracted(visitorData: String?) {
+            val normalized = visitorData.normalizeAuthValue() ?: return
+            latestVisitorData = normalized
             viewModelScope.launch {
-                val normalized = visitorData.normalizeAuthValue() ?: return@launch
-                latestVisitorData = normalized
+                updateYouTubeLoginContext(visitorData = normalized)
             }
         }
 
         fun onDataSyncIdExtracted(dataSyncId: String?) {
-            // JavascriptInterface callbacks run off-main; serialize all login inputs on Main.
-            viewModelScope.launch {
-                val normalized = dataSyncId.normalizeDataSyncId() ?: return@launch
-                val currentState = _screenState.value
-                if (currentState is LoginScreenState.Success && currentState.account.dataSyncId != normalized) return@launch
+            val normalized = dataSyncId.normalizeDataSyncId() ?: return
+            val currentState = _screenState.value
+            if (currentState is LoginScreenState.Success && currentState.account.dataSyncId != normalized) return
 
-                latestDataSyncId = normalized
-                if (currentState is LoginScreenState.Error && currentState.error == LoginError.MissingDataSyncId) {
-                    beginLogin(activeCookie)
-                }
+            latestDataSyncId = normalized
+            viewModelScope.launch {
+                updateYouTubeLoginContext(dataSyncId = normalized)
+            }
+            if (currentState is LoginScreenState.Error && currentState.error == LoginError.MissingDataSyncId) {
+                onCookiesCaptured(activeCookie)
             }
         }
 
         fun onPoTokenExtracted(poToken: String?) {
             val normalized = poToken.normalizeAuthValue() ?: return
             viewModelScope.launch {
-                latestPoToken = normalized
+                saveYouTubePoToken(normalized)
             }
         }
 
         fun onCookiesCaptured(cookie: String?) {
-            viewModelScope.launch { beginLogin(cookie) }
-        }
-
-        private fun beginLogin(cookie: String?) {
             val normalizedCookie = cookie.normalizeAuthValue() ?: return
-            // WebView also reports visitor cookies before the user has authenticated.
-            if (!hasYouTubeLoginCookie(normalizedCookie)) return
             if (completedCookie == normalizedCookie) return
             if (loginJob?.isActive == true && activeCookie == normalizedCookie) return
 
@@ -115,26 +115,11 @@ class LoginViewModel
             loginJob =
                 viewModelScope.launch {
                     _screenState.value = LoginScreenState.Loading
-                    val candidate = latestDataSyncId
-                    var result = completeYouTubeLogin(
+                    completeYouTubeLogin(
                         cookie = normalizedCookie,
                         visitorData = latestVisitorData,
-                        dataSyncId = candidate,
-                        poToken = latestPoToken,
-                    )
-                    // A page probe can finish while the network lookup is still in flight.
-                    val lateCandidate = latestDataSyncId
-                    if (result.exceptionOrNull() is MissingYouTubeDataSyncIdException &&
-                        lateCandidate != null && lateCandidate != candidate
-                    ) {
-                        result = completeYouTubeLogin(
-                            cookie = normalizedCookie,
-                            visitorData = latestVisitorData,
-                            dataSyncId = lateCandidate,
-                            poToken = latestPoToken,
-                        )
-                    }
-                    result.onSuccess { session ->
+                        dataSyncId = latestDataSyncId,
+                    ).onSuccess { session ->
                         completedCookie = normalizedCookie
                         latestVisitorData = session.authState.visitorData
                         latestDataSyncId = session.authState.dataSyncId
@@ -149,6 +134,7 @@ class LoginViewModel
                             )
                         _events.send(LoginEvent.Completed)
                     }.onFailure { throwable ->
+                        Timber.e(throwable, "Failed to complete YouTube login")
                         _screenState.value =
                             LoginScreenState.Error(
                                 if (throwable is MissingYouTubeDataSyncIdException) {

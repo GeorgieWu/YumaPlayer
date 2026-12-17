@@ -619,7 +619,7 @@
     <string name="lastfm_login_network_error">שגיאת רשת. בדוק את החיבור שלך.</string>
     <string name="lastfm_login_failed">הכניסה נכשלה. נסה שוב.</string>
     <string name="duration_seconds_short">%1$d שניות</string>
-    <string name="percent_format">%1$d%%</string>
+    <string name="percent_format">%1$d%</string>
     <string name="listenbrainz_scrobbling">סקרובלינג של ListenBrainz</string>
     <string name="listenbrainz_scrobbling_description">אפשר שליחת האזנות מושמעות והאזנות שהושלמו ל-ListenBrainz</string>
     <string name="set_listenbrainz_token">הגדר טוקן ListenBrainz</string>
@@ -1198,7 +1198,7 @@
     <string name="lyrics_share_background_blur_value">%1$d px</string>
     <string name="lyrics_line_blur">שורות מילים של טשטוש</string>
     <string name="lyrics_share_background_dim">רקע עמום</string>
-    <string name="lyrics_share_background_dim_value">%1$d%%</string>
+    <string name="lyrics_share_background_dim_value">%1$d%</string>
     <string name="lyrics_share_show_cover">הצג עטיפת אלבום</string>
     <string name="lyrics_share_show_cover_desc">כלול את הגרפיקה בכותרת העליונה של התמונה המיוצאת.</string>
     <string name="lyrics_share_style_album_tint">גוון האלבום</string>

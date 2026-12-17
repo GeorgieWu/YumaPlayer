@@ -19,12 +19,9 @@ internal data class ScaffoldGlassState(
 )
 
 @Composable
-internal fun rememberScaffoldGlassState(
-    blurNavBar: Boolean,
-    captureEnabled: Boolean,
-): ScaffoldGlassState {
+internal fun rememberScaffoldGlassState(blurNavBar: Boolean): ScaffoldGlassState {
     val (disableBlur) = rememberPreference(DisableBlurKey, false)
-    val blurEnabled = blurNavBar && !disableBlur && captureEnabled
+    val blurEnabled = blurNavBar && !disableBlur
     val glassState = rememberGlassState()
 
     return remember(glassState, blurEnabled) {
