@@ -8,6 +8,7 @@ package re.muwmix.yuma.playback.queue
 
 import re.muwmix.yuma.playback.ExoDownloadService
 import re.muwmix.yuma.playback.MusicService
+import re.muwmix.yuma.playback.engine.cancelPrefetch
 import re.muwmix.yuma.playback.PlaybackTiming
 import re.muwmix.yuma.playback.together.TogetherGuestCoordinator
 import re.muwmix.yuma.playback.audio.abandonAudioFocus
@@ -226,6 +227,7 @@ internal fun MusicService.playQueueInternal(
             extra = "queue=${queue.javaClass.simpleName} playWhenReady=$playWhenReady",
         )
     }
+    cancelPrefetch()
     queueManager.playQueue(queue, playWhenReady)
 }
 

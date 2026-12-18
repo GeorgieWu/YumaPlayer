@@ -68,6 +68,7 @@ import re.muwmix.yuma.ui.component.YumaPopupSheetHostState
 import re.muwmix.yuma.ui.component.glass.GlassConfig
 import re.muwmix.yuma.ui.component.glass.LocalGlassConfig
 import re.muwmix.yuma.ui.component.glass.LocalGlassState
+import re.muwmix.yuma.ui.screens.login.LOGIN_ROUTE
 import re.muwmix.yuma.ui.component.sheet.yumaSheetBackdropRecession
 import re.muwmix.yuma.ui.settings.SettingsDimensions
 import re.muwmix.yuma.utils.rememberPreference
@@ -162,7 +163,11 @@ fun ScaffoldShell(
             derivedStateOf { playerExpansionFraction() >= 0.99f }
         }
 
-        val scaffoldGlassState = rememberScaffoldGlassState(blurNavBar = appState.blurNavBar)
+        // Keep WebView out of background capture until its exit transition has finished.
+        val visibleEntries by navController.visibleEntries.collectAsStateWithLifecycle()
+        val loginVisible = appState.currentRoute?.substringBefore('?') == LOGIN_ROUTE ||
+            visibleEntries.any { it.destination.route?.substringBefore('?') == LOGIN_ROUTE }
+        val scaffoldGlassState = rememberScaffoldGlassState(blurNavBar = appState.blurNavBar && !loginVisible)
         val (disableBlur) = rememberPreference(DisableBlurKey, false)
         val (swipeToSongEnabled) = rememberPreference(SwipeToSongKey, false)
         val (cropThumbnailToSquare) = rememberPreference(CropThumbnailToSquareKey, false)

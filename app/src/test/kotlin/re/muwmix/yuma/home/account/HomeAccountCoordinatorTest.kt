@@ -47,7 +47,10 @@ class HomeAccountCoordinatorTest {
 
     @Before
     fun setUp() {
+        mockkObject(re.muwmix.yuma.app.init.SplashGate)
+        coEvery { re.muwmix.yuma.app.init.SplashGate.awaitSplashDone(any()) } returns Unit
         mockkObject(YouTube)
+        coEvery { YouTube.accountBanner(any()) } returns Result.success(null)
         mockkStatic("re.muwmix.yuma.utils.DataStoreKt")
 
         every { context.dataStore } returns dataStore
@@ -74,9 +77,9 @@ class HomeAccountCoordinatorTest {
     }
 
     private fun mockPreferences(cookie: String?): Preferences {
-        val prefs = mockk<Preferences>()
-        every { prefs[InnerTubeCookieKey] } returns cookie
-        return prefs
+        return androidx.datastore.preferences.core.mutablePreferencesOf().apply {
+            if (cookie != null) this[InnerTubeCookieKey] = cookie
+        }
     }
 
     @Test

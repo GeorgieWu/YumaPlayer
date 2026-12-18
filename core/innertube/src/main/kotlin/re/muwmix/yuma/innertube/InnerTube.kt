@@ -303,11 +303,11 @@ class InnerTube internal constructor(
     )
 
     // Account
-    suspend fun accountMenu(client: YouTubeClient) =
-        account.accountMenu(client, currentAuthState(), locale)
+    suspend fun accountMenu(client: YouTubeClient, state: PlaybackAuthState = currentAuthState()) =
+        account.accountMenu(client, state, locale)
 
-    suspend fun accountChannels(client: YouTubeClient) =
-        account.accountChannels(client, currentAuthState(), locale)
+    suspend fun accountChannels(client: YouTubeClient, state: PlaybackAuthState = currentAuthState()) =
+        account.accountChannels(client, state, locale)
 
     suspend fun resolveUrl(client: YouTubeClient, url: String) =
         account.resolveUrl(client, url, currentAuthState(), locale)

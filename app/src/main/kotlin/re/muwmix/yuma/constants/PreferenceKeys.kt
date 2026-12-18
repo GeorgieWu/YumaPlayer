@@ -822,9 +822,11 @@ enum class OnlineSearchEngine {
 }
 
 val VisitorDataKey = stringPreferencesKey("visitorData")
+val YouTubeAccountIndexKey = intPreferencesKey("youtubeAccountIndex")
 val DataSyncIdKey = stringPreferencesKey("dataSyncId")
 val InnerTubeCookieKey = stringPreferencesKey("innerTubeCookie")
 val PoTokenKey = stringPreferencesKey("poToken")
+val LoginPoTokenKey = stringPreferencesKey("loginPoToken")
 val AccountNameKey = stringPreferencesKey("accountName")
 val AccountEmailKey = stringPreferencesKey("accountEmail")
 val AccountChannelHandleKey = stringPreferencesKey("accountChannelHandle")

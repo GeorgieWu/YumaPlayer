@@ -97,10 +97,13 @@ internal fun SelectionMediaMetadataPrimaryMenuItems(
                     if (onRemoveFromQueue != null) {
                         onRemoveFromQueue(currentItems)
                     } else {
-                        var i = 0
-                        currentItems.sortedBy { it.firstPeriodIndex }.forEach { cur ->
-                            if (playerConnection.player.availableCommands.contains(Player.COMMAND_CHANGE_MEDIA_ITEMS)) {
-                                playerConnection.player.removeMediaItem(cur.firstPeriodIndex - i++)
+                        val player = playerConnection.player
+                        val selected = currentItems.mapTo(hashSetOf()) { it.uid }
+                        val timeline = player.currentTimeline
+                        if (player.isCommandAvailable(Player.COMMAND_CHANGE_MEDIA_ITEMS)) {
+                            val window = Timeline.Window()
+                            for (index in timeline.windowCount - 1 downTo 0) {
+                                if (timeline.getWindow(index, window).uid in selected) player.removeMediaItem(index)
                             }
                         }
                     }

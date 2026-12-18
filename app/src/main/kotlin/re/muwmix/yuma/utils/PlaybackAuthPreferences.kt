@@ -15,9 +15,11 @@ import re.muwmix.yuma.constants.AccountChannelHandleKey
 import re.muwmix.yuma.constants.AccountEmailKey
 import re.muwmix.yuma.constants.AccountNameKey
 import re.muwmix.yuma.constants.DataSyncIdKey
+import re.muwmix.yuma.constants.YouTubeAccountIndexKey
 import re.muwmix.yuma.constants.InnerTubeCookieKey
 import re.muwmix.yuma.constants.PoTokenGvsKey
 import re.muwmix.yuma.constants.PoTokenKey
+import re.muwmix.yuma.constants.LoginPoTokenKey
 import re.muwmix.yuma.constants.PoTokenPlayerKey
 import re.muwmix.yuma.constants.PoTokenSourceUrlKey
 import re.muwmix.yuma.constants.VisitorDataKey
@@ -30,7 +32,8 @@ fun Preferences.toPlaybackAuthState(): PlaybackAuthState =
         cookie = this[InnerTubeCookieKey],
         visitorData = this[VisitorDataKey],
         dataSyncId = this[DataSyncIdKey],
-        poToken = this[PoTokenKey],
+        accountIndex = this[YouTubeAccountIndexKey],
+        poToken = this[PoTokenKey] ?: this[LoginPoTokenKey],
         poTokenGvs = this[PoTokenGvsKey],
         poTokenPlayer = this[PoTokenPlayerKey],
         webClientPoTokenEnabled = this[WebClientPoTokenEnabledKey] ?: false,
@@ -38,6 +41,8 @@ fun Preferences.toPlaybackAuthState(): PlaybackAuthState =
 
 fun MutablePreferences.clearPlaybackAuthSession(clearAccountIdentity: Boolean = true) {
     remove(InnerTubeCookieKey)
+    remove(YouTubeAccountIndexKey)
+    remove(LoginPoTokenKey)
     remove(VisitorDataKey)
     remove(DataSyncIdKey)
     remove(PoTokenKey)
@@ -53,11 +58,13 @@ fun MutablePreferences.clearPlaybackAuthSession(clearAccountIdentity: Boolean = 
 
 fun MutablePreferences.clearPlaybackLoginContext() {
     remove(DataSyncIdKey)
+    remove(LoginPoTokenKey)
 }
 
 fun PlaybackAuthState.withoutPlaybackLoginContext(): PlaybackAuthState = copy(dataSyncId = null).normalized()
 
 fun MutablePreferences.putLegacyPoToken(value: String?) {
+    remove(LoginPoTokenKey)
     val normalized = value?.trim()?.takeIf { it.isNotEmpty() && !it.equals("null", ignoreCase = true) }
     if (normalized == null) {
         remove(PoTokenKey)
@@ -95,10 +102,10 @@ suspend fun <T> Context.retryWithoutPlaybackLoginContext(block: suspend () -> Re
         return initialResult
     }
 
-    YouTube.authState = currentAuthState.withoutPlaybackLoginContext()
+    if (!YouTube.applyPlaybackAuthRepair(currentAuthState, currentAuthState.withoutPlaybackLoginContext())) return initialResult
     YTPlayerUtils.clearPlaybackAuthCaches()
     dataStore.edit { preferences ->
-        preferences.remove(DataSyncIdKey)
+        if (preferences.toPlaybackAuthState() == currentAuthState) preferences.remove(DataSyncIdKey)
     }
     val retryResult = block()
     if (retryResult.isSuccess) {
@@ -114,10 +121,14 @@ private suspend fun Context.persistPlaybackAuthRepair(
     initialAuthState: PlaybackAuthState,
     repairedAuthState: PlaybackAuthState,
 ) {
-    if (initialAuthState.cookie != repairedAuthState.cookie) return
+    if (initialAuthState.cookie != repairedAuthState.cookie || initialAuthState.accountIndex != repairedAuthState.accountIndex) return
     if (initialAuthState.fingerprint == repairedAuthState.fingerprint) return
 
     dataStore.edit { preferences ->
+        val saved = preferences.toPlaybackAuthState()
+        if (saved.cookie != initialAuthState.cookie || saved.accountIndex != initialAuthState.accountIndex ||
+            saved.dataSyncId != initialAuthState.dataSyncId
+        ) return@edit
         repairedAuthState.visitorData
             ?.takeIf { it.isNotBlank() && it != initialAuthState.visitorData }
             ?.let { preferences[VisitorDataKey] = it }
@@ -140,7 +151,7 @@ internal fun shouldRetryWithoutPlaybackLoginContext(
     if (failure !is YTPlayerUtils.InvalidPlaybackLoginContextException) return false
     if (!initialAuthState.hasPlaybackLoginContext) return false
     if (!currentAuthState.hasPlaybackLoginContext) return false
-    if (currentAuthState.cookie != initialAuthState.cookie) return false
+    if (currentAuthState.cookie != initialAuthState.cookie || currentAuthState.accountIndex != initialAuthState.accountIndex) return false
     if (currentAuthState.dataSyncId != initialAuthState.dataSyncId) return false
     return true
 }

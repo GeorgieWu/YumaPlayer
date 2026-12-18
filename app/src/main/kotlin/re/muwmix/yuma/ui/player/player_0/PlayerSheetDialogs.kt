@@ -61,7 +61,7 @@ internal fun PlayerSheetDialogs(
 
     var showPitchTempoDialog by remember { mutableStateOf(false) }
     var showAddToPlaylistDialog by remember { mutableStateOf(false) }
-    var showQueueAddToPlaylistDialog by remember { mutableStateOf(false) }
+    var queueSelection by remember { mutableStateOf<List<MediaMetadata>>(emptyList()) }
 
     val playbackError = state.playbackError
     if (playbackError != null) {
@@ -110,7 +110,7 @@ internal fun PlayerSheetDialogs(
         onAction = onAction,
         onSaveAsPlaylist = {
             onDismissQueueMenu()
-            showQueueAddToPlaylistDialog = true
+            queueSelection = queueState.queueWindows.mapNotNull { it.mediaItem.metadata }
         },
         state = state
     )
@@ -154,19 +154,17 @@ internal fun PlayerSheetDialogs(
         )
     }
 
-    if (showQueueAddToPlaylistDialog && queueState.queueWindows.isNotEmpty()) {
+    val selection = queueSelection
+    if (selection.isNotEmpty()) {
         val database = LocalDatabase.current
         AddToPlaylistDialog(
-            isVisible = showQueueAddToPlaylistDialog,
+            isVisible = true,
             onGetSong = {
-                val songIds = database.withTransaction {
-                    queueState.queueWindows.mapNotNull { window ->
-                        window.mediaItem.metadata?.also { insert(it) }?.id
-                    }
+                database.withTransaction {
+                    selection.map { song -> insert(song); song.id }
                 }
-                songIds
             },
-            onDismiss = { showQueueAddToPlaylistDialog = false },
+            onDismiss = { queueSelection = emptyList() },
             onAddComplete = { _, playlistNames ->
                 val message = when {
                     playlistNames.size == 1 -> context.getString(R.string.added_to_playlist, playlistNames.first())

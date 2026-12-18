@@ -16,7 +16,7 @@ import org.junit.Test
 class YouTubeStreamUrlCacheTest {
 
     private val mediaId = "testVideo123"
-    private val authFingerprint = "fingerprint_user_1"
+    private val authFingerprint get() = re.muwmix.yuma.innertube.YouTube.currentPlaybackAuthState().fingerprint
     private val streamUrl = "https://rr1---sn-test.googlevideo.com/videoplayback?expire=1800000000"
     private val itag = 251
 
@@ -48,6 +48,14 @@ class YouTubeStreamUrlCacheTest {
         assertEquals(streamUrl, cached?.url)
         assertEquals(itag, cached?.itag)
         assertEquals(authFingerprint, cached?.authFingerprint)
+    }
+
+    @Test
+    fun lateResponseFromDifferentSessionCannotOverwriteCurrentUrl() {
+        val active = authFingerprint
+        StreamUrlCache.putCachedStreamUrl(mediaId, streamUrl, itag, 300, active)
+        StreamUrlCache.putCachedStreamUrl(mediaId, "https://old.example", itag, 300, "old-$active")
+        assertEquals(streamUrl, StreamUrlCache.getValidCachedStreamUrl(mediaId, active)?.url)
     }
 
     @Test

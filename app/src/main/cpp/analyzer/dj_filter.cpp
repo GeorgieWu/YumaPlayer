@@ -113,7 +113,18 @@ Java_re_muwmix_yuma_audiodsp_DjFilterAudioProcessor_processDirectBufferNative(
     if (high_passing) yuma::dsp::ComputeHighPass(hp_coeff, high_pass_hz, sample_rate);
     if (shelving) yuma::dsp::ComputeLowShelf(shelf_coeff, bass_db, sample_rate);
 
-    // 2: C.ENCODING_PCM_16BIT, 4: C.ENCODING_PCM_FLOAT
+    const auto process = [&](double sample, int ch) {
+        auto* lp = reinterpret_cast<yuma::dsp::BiquadState*>(&state_ptr[ch * 4]);
+        auto* hp = reinterpret_cast<yuma::dsp::BiquadState*>(&state_ptr[(channels + ch) * 4]);
+        auto* sh = reinterpret_cast<yuma::dsp::BiquadState*>(&state_ptr[(channels * 2 + ch) * 4]);
+        if (filtering) sample = lp->Process(lp_coeff, sample);
+        if (high_passing) sample = hp->Process(hp_coeff, sample);
+        if (shelving) sample = sh->Process(shelf_coeff, sample);
+        if (apply_gain) sample *= gain;
+        return sample;
+    };
+
+    // Media3 PCM encodings: 2 = signed 16, 21 = packed little-endian 24, 4 = float.
     if (encoding == 2) {
         auto* in_s16 = reinterpret_cast<const int16_t*>(in_bytes);
         auto* out_s16 = reinterpret_cast<int16_t*>(out_bytes);
@@ -122,17 +133,25 @@ Java_re_muwmix_yuma_audiodsp_DjFilterAudioProcessor_processDirectBufferNative(
             for (int ch = 0; ch < channels; ++ch) {
                 double sample = static_cast<double>(in_s16[f * channels + ch]) / 32768.0;
 
-                auto* lp = reinterpret_cast<yuma::dsp::BiquadState*>(&state_ptr[ch * 4]);
-                auto* hp = reinterpret_cast<yuma::dsp::BiquadState*>(&state_ptr[(channels + ch) * 4]);
-                auto* sh = reinterpret_cast<yuma::dsp::BiquadState*>(&state_ptr[(channels * 2 + ch) * 4]);
-
-                if (filtering) sample = lp->Process(lp_coeff, sample);
-                if (high_passing) sample = hp->Process(hp_coeff, sample);
-                if (shelving) sample = sh->Process(shelf_coeff, sample);
-                if (apply_gain) sample *= gain;
+                sample = process(sample, ch);
 
                 sample = std::clamp(sample, -1.0, 1.0);
                 out_s16[f * channels + ch] = static_cast<int16_t>(sample * 32767.0);
+            }
+        }
+    } else if (encoding == 21) {
+        for (int f = 0; f < frames; ++f) {
+            for (int ch = 0; ch < channels; ++ch) {
+                const auto offset = (f * channels + ch) * 3;
+                const auto* in = in_bytes + offset;
+                const int packed = in[0] | (in[1] << 8) | (in[2] << 16);
+                const int signed_sample = (packed ^ 0x800000) - 0x800000;
+                const double filtered = process(signed_sample / 8388608.0, ch);
+                const auto value = static_cast<uint32_t>(static_cast<int32_t>(
+                    std::round(std::clamp(filtered * 8388608.0, -8388608.0, 8388607.0))));
+                out_bytes[offset] = static_cast<uint8_t>(value);
+                out_bytes[offset + 1] = static_cast<uint8_t>(value >> 8);
+                out_bytes[offset + 2] = static_cast<uint8_t>(value >> 16);
             }
         }
     } else if (encoding == 4) {
@@ -143,14 +162,7 @@ Java_re_muwmix_yuma_audiodsp_DjFilterAudioProcessor_processDirectBufferNative(
             for (int ch = 0; ch < channels; ++ch) {
                 double sample = static_cast<double>(in_f32[f * channels + ch]);
 
-                auto* lp = reinterpret_cast<yuma::dsp::BiquadState*>(&state_ptr[ch * 4]);
-                auto* hp = reinterpret_cast<yuma::dsp::BiquadState*>(&state_ptr[(channels + ch) * 4]);
-                auto* sh = reinterpret_cast<yuma::dsp::BiquadState*>(&state_ptr[(channels * 2 + ch) * 4]);
-
-                if (filtering) sample = lp->Process(lp_coeff, sample);
-                if (high_passing) sample = hp->Process(hp_coeff, sample);
-                if (shelving) sample = sh->Process(shelf_coeff, sample);
-                if (apply_gain) sample *= gain;
+                sample = process(sample, ch);
 
                 out_f32[f * channels + ch] = static_cast<float>(std::clamp(sample, -1.0, 1.0));
             }

@@ -42,6 +42,18 @@ import org.junit.Test
 import java.util.TreeSet
 
 class CachePlaylistViewModelTest {
+    @Test
+    fun differentLengthsMustNotBeMergedAcrossCaches() {
+        val player = mockk<Cache>(relaxed = true)
+        val downloads = mockk<Cache>(relaxed = true)
+        val key = ytStreamCacheKey("song")
+        every { player.getContentMetadata(key).get(ContentMetadata.KEY_CONTENT_LENGTH, -1L) } returns 100L
+        every { downloads.getContentMetadata(key).get(ContentMetadata.KEY_CONTENT_LENGTH, -1L) } returns 200L
+        every { player.getCachedSpans(key) } returns TreeSet<CacheSpan>().apply { add(createSpan(key, 0, 50)) }
+        every { downloads.getCachedSpans(key) } returns TreeSet<CacheSpan>().apply { add(createSpan(key, 50, 150)) }
+        assertFalse(evaluateSongCache("song", player, downloads).isYtFullyCached)
+    }
+
 
     private fun createSpan(key: String, position: Long, length: Long): CacheSpan {
         return CacheSpan(key, position, length, androidx.media3.common.C.TIME_UNSET, null)

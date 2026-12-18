@@ -73,6 +73,8 @@ import re.muwmix.yuma.ui.theme.darkYumaColorScheme
 import re.muwmix.yuma.ui.theme.rememberScrollCurveViewport
 import re.muwmix.yuma.ui.theme.scrollCurveViewport
 import re.muwmix.yuma.ui.utils.showDislikeUndoSnackbar
+import re.muwmix.yuma.playback.queue.QueueRemoval
+import re.muwmix.yuma.extensions.metadata
 import re.muwmix.yuma.utils.rememberPreference
 import sh.calvin.reorderable.ReorderableItem
 import sh.calvin.reorderable.rememberReorderableLazyListState
@@ -305,6 +307,7 @@ fun QueueScreen(
 
                 val songId = window.mediaItem.mediaId
                 val isDisliked = songId in dislikedIds
+                val removedText = stringResource(R.string.removed_song_from_queue, window.mediaItem.metadata?.title ?: songId)
 
                 QueueItem(
                     window = window,
@@ -323,10 +326,14 @@ fun QueueScreen(
                             onAction(PlayerAction.PlayQueueItem(window.uid))
                         }
                     },
-                    onRemove = remember(window.uid, onAction) {
-                        {
-                            mutableQueueWindows.removeAll { it.uid == window.uid }
-                            onAction(PlayerAction.RemoveQueueItem(window.uid))
+                    onRemove = {
+                        val removal = playerConnection?.let { QueueRemoval.capture(it.player, window.uid) }
+                        mutableQueueWindows.removeAll { it.uid == window.uid }
+                        onAction(PlayerAction.RemoveQueueItem(window.uid))
+                        if (removal != null && playerConnection != null) {
+                            showDislikeUndoSnackbar(snackbarScope, snackbarHostState, removedText, undoText) {
+                                removal.undo(playerConnection)
+                            }
                         }
                     },
                     onToggleDislike = remember(songId, isDisliked, playerConnection) {

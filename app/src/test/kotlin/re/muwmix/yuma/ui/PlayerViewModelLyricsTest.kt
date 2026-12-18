@@ -54,6 +54,15 @@ class PlayerViewModelLyricsTest {
         
         val playerConnection = mockk<PlayerConnection>(relaxed = true)
         every { playerConnection.database } returns database
+        every { playerConnection.isPlaying } returns MutableStateFlow(false)
+        every { playerConnection.currentSong } returns MutableStateFlow(null)
+        every { playerConnection.currentFormat } returns MutableStateFlow(null)
+        every { playerConnection.audioFormat } returns MutableStateFlow(null)
+        every { playerConnection.playbackState } returns MutableStateFlow(0)
+        every { playerConnection.shuffleModeEnabled } returns MutableStateFlow(false)
+        every { playerConnection.repeatMode } returns MutableStateFlow(0)
+        every { playerConnection.service.sleepTimer.remainingSeconds } returns MutableStateFlow(0L)
+        every { playerConnection.queueSnapshot } returns MutableStateFlow(PlayerConnection.QueueSnapshot())
         every { playerConnection.currentLyrics } returns currentLyricsFlow
         every { playerConnection.mediaMetadata } returns mediaMetadataFlow
         

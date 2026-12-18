@@ -370,26 +370,13 @@ class LyricsDelegate(
         lyricsJob = coroutineScope.launch(ioDispatcher) {
             var success = false
             try {
-                val cached = if (force) null else lyricsRepository.getLyricsById(trackUrl)
+                val cached = lyricsRepository.getLyricsById(trackUrl)
 
                 if (generation != lyricsFetchGeneration.get() || uiState.value.trackUrl != trackUrl) return@launch
 
-                if (cached != null) {
-                    if (cached.lyrics == LyricsEntity.LYRICS_NOT_FOUND) {
-                        withContext(Dispatchers.Main) {
-                            if (generation != lyricsFetchGeneration.get() || uiState.value.trackUrl != trackUrl) return@withContext
-                            updateUiState {
-                                it.copy(
-                                    lyricsList = emptyList(),
-                                    isSynced = false,
-                                    currentLineIndex = -1,
-                                    isLoadingLyrics = false,
-                                    lyricsError = "lyrics_not_found",
-                                )
-                            }
-                        }
-                    }
-                    success = true
+                if (cached != null && (!force || cached.source != LyricsEntity.Source.REMOTE.value) &&
+                    cached.lyrics.isNotBlank() && cached.lyrics != LYRICS_NOT_FOUND
+                ) {
                     return@launch
                 }
 
@@ -410,20 +397,11 @@ class LyricsDelegate(
                 if (generation != lyricsFetchGeneration.get() || uiState.value.trackUrl != trackUrl) return@launch
 
                 if (rawLyrics.isNotBlank() && rawLyrics != LyricsEntity.LYRICS_NOT_FOUND) {
-                    lyricsRepository.replaceLyrics(
-                        id = trackUrl,
-                        lyrics = rawLyrics,
-                        source = LyricsEntity.Source.REMOTE.value
-                    )
+                    lyricsRepository.saveFetchedLyrics(trackUrl, rawLyrics, cached)
                     if (generation != lyricsFetchGeneration.get() || uiState.value.trackUrl != trackUrl) return@launch
                     success = true
                 } else {
-                    lyricsRepository.replaceLyrics(
-                        id = trackUrl,
-                        lyrics = LyricsEntity.LYRICS_NOT_FOUND,
-                        source = LyricsEntity.Source.REMOTE.value
-                    )
-                    if (generation != lyricsFetchGeneration.get() || uiState.value.trackUrl != trackUrl) return@launch
+                    if (cached != null && cached.lyrics.isNotBlank() && cached.lyrics != LYRICS_NOT_FOUND) return@launch
                     withContext(Dispatchers.Main) {
                         if (generation != lyricsFetchGeneration.get() || uiState.value.trackUrl != trackUrl) return@withContext
                         updateUiState {

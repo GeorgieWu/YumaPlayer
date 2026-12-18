@@ -446,7 +446,37 @@ object AppModule {
     fun provideAddonManager(
         store: re.muwmix.yuma.addons.AddonConfigStore,
     ): re.muwmix.yuma.addons.AddonManager {
-        return re.muwmix.yuma.addons.AddonManager(configStore = store)
+        val client = okhttp3.OkHttpClient.Builder()
+            .proxySelector(object : java.net.ProxySelector() {
+                override fun select(uri: java.net.URI) =
+                    listOf(re.muwmix.yuma.innertube.YouTube.proxy ?: java.net.Proxy.NO_PROXY)
+                override fun connectFailed(uri: java.net.URI, sa: java.net.SocketAddress, ioe: java.io.IOException) = Unit
+            })
+            .proxyAuthenticator(re.muwmix.yuma.utils.ProxyAuth.proxyAuthenticator)
+            .dns(object : okhttp3.Dns {
+                override fun lookup(hostname: String) = re.muwmix.yuma.innertube.YouTube.dns.lookup(hostname)
+            })
+            .retryOnConnectionFailure(false)
+            .followSslRedirects(false)
+            .callTimeout(20, java.util.concurrent.TimeUnit.SECONDS)
+            .addNetworkInterceptor { chain ->
+                val request = chain.request()
+                val response = chain.proceed(request)
+                val target = response.header("Location")?.let(request.url::resolve)
+                if (response.isRedirect && target != null &&
+                    (target.host != request.url.host || target.port != request.url.port || target.scheme != request.url.scheme)
+                ) {
+                    response.close()
+                    throw java.io.IOException("Addon cross-origin redirect blocked")
+                }
+                response
+            }.build()
+        return re.muwmix.yuma.addons.AddonManager(
+            configStore = store,
+            indexLoader = re.muwmix.yuma.addons.BitChordIndexLoader(client),
+            runtime = re.muwmix.yuma.addons.QuickJsAddonRuntime(client),
+            httpClient = client,
+        )
     }
 
     @Singleton

@@ -76,8 +76,9 @@ class SourceIsolatedRecoveryTest {
             url = "https://yt.example",
             itag = 251,
             expiresInSeconds = 300,
-            authFingerprint = "auth",
+            authFingerprint = re.muwmix.yuma.innertube.YouTube.currentPlaybackAuthState().fingerprint,
         )
+        assertEquals("https://yt.example", StreamUrlCache.getCachedStreamUrl(mediaId)?.url)
 
         val flacValue = StreamUrl("https://flac.example", System.currentTimeMillis() + 100_000L, origin = "qobuz")
         engineHolder.losslessUrlCache.put(mediaId, flacValue)

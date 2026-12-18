@@ -365,7 +365,7 @@ object LrcParser {
         val mergedByTime = linkedMapOf<Long, LyricsEntry>()
         entries.forEach { entry ->
             val existing = mergedByTime[entry.time]
-            if (existing == null) {
+            if (existing == null || existing.text.isBlank()) {
                 mergedByTime[entry.time] = entry
                 return@forEach
             }

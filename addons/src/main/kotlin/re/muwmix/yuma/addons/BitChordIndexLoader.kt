@@ -49,7 +49,7 @@ class BitChordIndexLoader(
         runCatching {
             validateUrl(indexUrl)
             val request = Request.Builder().url(indexUrl).build()
-            val body = httpClient.newCall(request).execute().use { resp ->
+            val body = httpClient.readAddon(request) { resp ->
                 if (!resp.isSuccessful) throw IllegalStateException("HTTP ${resp.code} from $indexUrl")
                 resp.body?.string() ?: throw IllegalStateException("Empty body from $indexUrl")
             }

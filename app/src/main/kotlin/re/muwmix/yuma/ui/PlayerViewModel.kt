@@ -81,6 +81,11 @@ class PlayerViewModel @Inject constructor(
         override suspend fun getLyricsById(id: String): LyricsEntity? =
             playerConnection?.database?.getLyricsById(id)
 
+        override suspend fun saveFetchedLyrics(id: String, lyrics: String, expected: LyricsEntity?) {
+            val database = playerConnection?.database ?: return
+            re.muwmix.yuma.repository.LyricsRepositoryImpl(database).saveFetchedLyrics(id, lyrics, expected)
+        }
+
         override suspend fun replaceLyrics(id: String, lyrics: String, source: String) {
             playerConnection?.database?.query {
                 replaceLyrics(id, lyrics, source)

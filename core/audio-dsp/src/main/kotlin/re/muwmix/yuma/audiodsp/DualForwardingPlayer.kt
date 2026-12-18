@@ -4,6 +4,7 @@
 
 package re.muwmix.yuma.audiodsp
 
+import androidx.media3.common.FlagSet
 import androidx.media3.common.ForwardingPlayer
 import androidx.media3.common.Player
 import java.util.IdentityHashMap
@@ -14,57 +15,55 @@ class DualForwardingPlayer(
     var activePlayer: Player = playerA
         private set
 
+    private val registered = IdentityHashMap<Player.Listener, Unit>()
+
+    override fun addListener(listener: Player.Listener) {
+        if (registered.containsKey(listener)) return
+        super.addListener(listener)
+        registered[listener] = Unit
+    }
+
+    override fun removeListener(listener: Player.Listener) {
+        registered.remove(listener)
+        super.removeListener(listener)
+    }
+
     fun attachPlayer(newPlayer: Player) {
         if (activePlayer === newPlayer) return
-        val previous = activePlayer
-        setWrappedPlayer(newPlayer)
-        activePlayer = newPlayer
-        migrateListeners(from = previous, to = newPlayer)
-    }
-
-    private fun setWrappedPlayer(newPlayer: Player) {
+        val listeners = registered.keys.toList()
+        for (listener in listeners) super.removeListener(listener)
         playerField.set(this, newPlayer)
-    }
+        activePlayer = newPlayer
+        for (listener in listeners) super.addListener(listener)
 
-    @Suppress("UNCHECKED_CAST")
-    private fun migrateListeners(from: Player, to: Player) {
-        val map =
-            runCatching {
-                listenersField.get(this) as? IdentityHashMap<Player.Listener, Player.Listener>
-            }.getOrNull() ?: return
-
-        val timeline = to.currentTimeline
-        val mediaItem = to.currentMediaItem
-        val playbackState = to.playbackState
-        val playWhenReady = to.playWhenReady
-        val isPlaying = to.isPlaying
-
-        synchronized(map) {
-            for (forwardingListener in map.values) {
-                runCatching { from.removeListener(forwardingListener) }
-                runCatching { to.addListener(forwardingListener) }
-                runCatching {
-                    forwardingListener.onTimelineChanged(timeline, Player.TIMELINE_CHANGE_REASON_SOURCE_UPDATE)
-                    if (mediaItem != null) {
-                        forwardingListener.onMediaItemTransition(mediaItem, Player.MEDIA_ITEM_TRANSITION_REASON_AUTO)
-                    }
-                    forwardingListener.onPlaybackParametersChanged(to.playbackParameters)
-                    forwardingListener.onPlaybackStateChanged(playbackState)
-                    forwardingListener.onPlayWhenReadyChanged(playWhenReady, Player.PLAY_WHEN_READY_CHANGE_REASON_USER_REQUEST)
-                    forwardingListener.onIsPlayingChanged(isPlaying)
-                }
-            }
+        val events = Player.Events(
+            FlagSet.Builder().addAll(
+                Player.EVENT_TIMELINE_CHANGED, Player.EVENT_MEDIA_ITEM_TRANSITION,
+                Player.EVENT_PLAYBACK_PARAMETERS_CHANGED, Player.EVENT_PLAYBACK_STATE_CHANGED,
+                Player.EVENT_PLAY_WHEN_READY_CHANGED, Player.EVENT_IS_PLAYING_CHANGED,
+                Player.EVENT_AVAILABLE_COMMANDS_CHANGED, Player.EVENT_SHUFFLE_MODE_ENABLED_CHANGED,
+                Player.EVENT_REPEAT_MODE_CHANGED,
+            ).build(),
+        )
+        for (listener in listeners) {
+            if (activePlayer !== newPlayer) return
+            if (!registered.containsKey(listener)) continue
+            listener.onTimelineChanged(currentTimeline, Player.TIMELINE_CHANGE_REASON_SOURCE_UPDATE)
+            listener.onMediaItemTransition(currentMediaItem, Player.MEDIA_ITEM_TRANSITION_REASON_AUTO)
+            listener.onPlaybackParametersChanged(playbackParameters)
+            listener.onPlaybackStateChanged(playbackState)
+            listener.onPlayWhenReadyChanged(playWhenReady, Player.PLAY_WHEN_READY_CHANGE_REASON_USER_REQUEST)
+            listener.onIsPlayingChanged(isPlaying)
+            listener.onAvailableCommandsChanged(availableCommands)
+            listener.onShuffleModeEnabledChanged(shuffleModeEnabled)
+            listener.onRepeatModeChanged(repeatMode)
+            if (registered.containsKey(listener)) listener.onEvents(this, events)
         }
     }
 
     companion object {
         private val playerField =
             ForwardingPlayer::class.java.getDeclaredField("player").apply {
-                isAccessible = true
-            }
-
-        private val listenersField =
-            ForwardingPlayer::class.java.getDeclaredField("listeners").apply {
                 isAccessible = true
             }
     }

@@ -13,6 +13,7 @@ import java.security.MessageDigest
 
 internal class YoutubeiRequestAuthentication private constructor(
     private val cookie: String,
+    private val accountIndex: Int,
     private val delegatedSessionId: String?,
 ) {
     private val cookies =
@@ -46,7 +47,7 @@ internal class YoutubeiRequestAuthentication private constructor(
             .header("Authorization", authorization)
             .header("Origin", origin)
             .header("X-Origin", origin)
-            .header("X-Goog-AuthUser", "0")
+            .header("X-Goog-AuthUser", accountIndex.toString())
             .header("X-Youtube-Bootstrap-Logged-In", "true")
             .apply {
                 if (delegatedSessionId != null) {
@@ -83,6 +84,7 @@ internal class YoutubeiRequestAuthentication private constructor(
             val second = dataSyncId?.substringAfter("||", "")?.trim()?.takeIf(String::isNotEmpty)
             return YoutubeiRequestAuthentication(
                 cookie = cookie,
+                accountIndex = request.optInt("accountIndex", 0).coerceAtLeast(0),
                 delegatedSessionId = first.takeIf { second != null },
             )
         }

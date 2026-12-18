@@ -154,17 +154,23 @@ internal class StreamPrefetcher(
         val streamClient = delegate.preferredStreamClient
         val quality = delegate.audioQuality
 
+        val fingerprint = YouTube.currentPlaybackAuthState().fingerprint
+        val locale = YouTube.locale
+        fun isCurrent() = targetGeneration == prefetchTimelineGeneration.get() &&
+            fingerprint == YouTube.currentPlaybackAuthState().fingerprint && locale == YouTube.locale &&
+            quality == delegate.audioQuality && streamClient == delegate.preferredStreamClient
+
         prefetchJob = scope.launch {
             try {
                 android.os.Process.setThreadPriority(android.os.Process.THREAD_PRIORITY_BACKGROUND)
-                if (targetGeneration != prefetchTimelineGeneration.get() || !isActive) return@launch
+                if (!isCurrent() || !isActive) return@launch
                 var downloadUrl: String? = null; var targetCacheKey = streamCacheKey(mediaId, effectiveSource); var downloadClient = dataSourceFactories.mediaOkHttpClient
                 val requestHeaders = mutableMapOf<String, String>()
 
                 if (streamClient == PlayerStreamClient.ARCHIVETUNE_EXTRACTOR) {
                     val authState = YouTube.currentPlaybackAuthState()
                     val streamUrl = delegate.streamingExtractionManager.extractAudioUrl(mediaId.toYouTubeWatchUrl(), authState.resolveExtractorPoToken(), authState.resolveExtractorCookies(), authState.resolveExtractorGvsToken())
-                    if (targetGeneration != prefetchTimelineGeneration.get() || !isActive) return@launch
+                    if (!isCurrent() || !isActive) return@launch
                     val cacheValue = AuthScopedCacheValue(streamUrl, System.currentTimeMillis() + EXTRACTOR_CACHE_TTL_MS, EXTRACTOR_CACHE_FINGERPRINT_PREFIX + authState.fingerprint)
                     cacheSpec.extractorPlaybackUrlCache[mediaId] = cacheValue
                     downloadUrl = streamUrl
@@ -179,7 +185,7 @@ internal class StreamPrefetcher(
                             val cachedFlac = if (delegate.enableMemoryCache) cacheSpec.losslessUrlCache.get(cacheKey) else null
                             val flacResult = cachedFlac ?: delegate.losslessStreamResolver.resolve(song, flacQuality)
                             if (flacResult != null && flacResult.url.isNotBlank()) {
-                                if (targetGeneration != prefetchTimelineGeneration.get() || !isActive) return@launch
+                                if (!isCurrent() || !isActive) return@launch
                                 if (delegate.enableMemoryCache) {
                                     cacheSpec.losslessUrlCache.put("${mediaId}_${PlaybackSource.FLAC.name}", flacResult)
                                 }
@@ -236,7 +242,7 @@ internal class StreamPrefetcher(
                                 YTPlayerUtils.playerResponseForPlayback(mediaId, null, if (bypassFlac) AudioQuality.LOW else quality, cm, streamClient, isMetered, delegate.pinnedStreamFormat(mediaId))
                             }.getOrNull()
                             if (res != null) {
-                                if (targetGeneration != prefetchTimelineGeneration.get() || !isActive) return@launch
+                                if (!isCurrent() || !isActive) return@launch
                                 res.playbackTracking?.remotePlaybackTrackingUrl()?.let { cacheSpec.remotePlaybackTrackingUrlCache[mediaId] = it }
                                 val format = res.format
                                 val len = format.contentLength ?: 0L
@@ -261,7 +267,7 @@ internal class StreamPrefetcher(
                     }
                 }
 
-                if (targetGeneration != prefetchTimelineGeneration.get() || !isActive) return@launch
+                if (!isCurrent() || !isActive) return@launch
                 val cache = cacheSpec.downloadCache
 
                 if (downloadUrl.isNullOrBlank() || delegate.isSourceFullyCached(mediaId, effectiveSource)) {
@@ -279,6 +285,7 @@ internal class StreamPrefetcher(
                 val writer = CacheWriter(cacheDataSource, dataSpec, ByteArray(128 * 1024), null).also { activeCacheWriter = it }
                 Timber.tag(TAG).d("Prefetch start: mediaId=$mediaId, key=$targetCacheKey")
                 try {
+                    if (!isCurrent() || !isActive) return@launch
                     writer.cache()
                     if (targetGeneration == prefetchTimelineGeneration.get() && isActive) {
                         Timber.tag(TAG).d("Prefetch finish: mediaId=$mediaId, key=$targetCacheKey")
@@ -295,8 +302,10 @@ internal class StreamPrefetcher(
                 if (re.muwmix.yuma.BuildConfig.DEBUG) {
                     PlaybackTiming.markPrefetchEnd(mediaId)
                 }
-                if (activePrefetchMediaId == mediaId) activePrefetchMediaId = null
-                resolvingPrefetchMediaIds.remove(mediaId)
+                if (targetGeneration == prefetchTimelineGeneration.get()) {
+                    if (activePrefetchMediaId == mediaId) activePrefetchMediaId = null
+                    resolvingPrefetchMediaIds.remove(mediaId)
+                }
             }
         }
     }

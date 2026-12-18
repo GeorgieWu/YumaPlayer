@@ -25,7 +25,10 @@ import androidx.media3.database.DatabaseProvider
 import androidx.media3.datasource.DataSpec
 import androidx.media3.datasource.ResolvingDataSource
 import androidx.media3.datasource.cache.Cache
-import androidx.media3.datasource.cache.CacheDataSink
+import androidx.media3.datasource.cache.ContentMetadata
+import androidx.media3.exoplayer.offline.DefaultDownloadIndex
+import androidx.media3.exoplayer.offline.DefaultDownloaderFactory
+import androidx.media3.exoplayer.offline.DownloaderFactory
 import androidx.media3.datasource.cache.CacheDataSource
 import androidx.media3.datasource.okhttp.OkHttpDataSource
 import androidx.media3.exoplayer.offline.Download
@@ -73,6 +76,7 @@ import re.muwmix.yuma.di.PlayerCache
 import re.muwmix.yuma.R
 import re.muwmix.yuma.extensions.toEnum
 import re.muwmix.yuma.innertube.YouTube
+import re.muwmix.yuma.playback.engine.mediaNetwork
 import re.muwmix.yuma.playback.engine.ChunkedDataSource
 import re.muwmix.yuma.playback.engine.STREAM_CHUNK_BYTES
 import re.muwmix.yuma.playback.resolvers.formatIdForSource
@@ -127,7 +131,11 @@ class DownloadUtil
     ) {
         private val connectivityManager = context.getSystemService<ConnectivityManager>()!!
         private val downloadScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
-        private val songUrlCache = ConcurrentHashMap<String, AuthScopedCacheValue>()
+        private data class DownloadUrl(val stream: AuthScopedCacheValue, val content: DownloadContent)
+
+        private val songUrlCache = ConcurrentHashMap<String, DownloadUrl>()
+        private val resolvedIds = ConcurrentHashMap<String, String>()
+        private val localCopy = Any()
         private val downloadExecutor = Executors.newFixedThreadPool(DEFAULT_MAX_PARALLEL_DOWNLOADS)
         private val downloadPreloadLock = Any()
         private var downloadPreloadTargetId: String? = null
@@ -136,7 +144,7 @@ class DownloadUtil
         private val mediaOkHttpClient: OkHttpClient by lazy {
             OkHttpClient
                 .Builder()
-                .proxy(YouTube.streamOkHttpProxy)
+                .mediaNetwork { connectivityManager.activeNetwork?.networkHandle }
                 .proxyAuthenticator(ProxyAuth.proxyAuthenticator)
                 .followRedirects(true)
                 .followSslRedirects(true)
@@ -224,18 +232,23 @@ class DownloadUtil
                 } else {
                     mediaId
                 }
-            val length = if (dataSpec.length >= 0) dataSpec.length else 1
+            resolvedIds[mediaId] = youtubeId
+            val length = playerCache.getContentMetadata(mediaId).get(ContentMetadata.KEY_CONTENT_LENGTH, -1L)
             val losslessEnabled = isLosslessDownloadEnabled()
-            if (playerCache.isCached(mediaId, dataSpec.position, length) &&
-                (!losslessEnabled || validateLegacyCacheKey(playerCache, mediaId, PlaybackSource.FLAC))
+            val source = if (losslessEnabled) PlaybackSource.FLAC else PlaybackSource.YT_MUSIC
+            if (length > 0 && playerCache.isCached(mediaId, 0, length) &&
+                validateLegacyCacheKey(playerCache, mediaId, source)
             ) {
+                DownloadContent("local:$source:$youtubeId", length).verify(downloadCache, mediaId)
                 lastResolveFailures.remove(mediaId)
-                return dataSpec
+                return dataSpec.buildUpon().setCustomData(localCopy).build()
             }
 
             if (losslessEnabled) {
                 val flacStream = resolveFlacForDownload(mediaId, youtubeId)
                 if (flacStream != null && flacStream.url.isNotBlank()) {
+                    val signature = with(flacStream) { "flac:$youtubeId:$origin:$codec:$bitsPerSample:$sampleRateHz" }
+                    DownloadContent(signature).verify(downloadCache, mediaId)
                     pendingFlacDownloadFormats[mediaId] = flacStream
                     lastResolveFailures.remove(mediaId)
                     Timber.tag(TAG).i("Resolved FLAC download for %s via %s", mediaId, flacStream.origin)
@@ -248,13 +261,14 @@ class DownloadUtil
             val authFingerprint = YouTube.currentPlaybackAuthState().fingerprint
             songUrlCache[streamCacheKey]
                 ?.takeIf {
-                    it.isValidFor(
+                    it.stream.isValidFor(
                         authFingerprint = authFingerprint,
                         minimumRemainingMs = YTPlayerUtils.STREAM_URL_EXPIRY_SAFETY_MS,
                     )
                 }?.let {
                     lastResolveFailures.remove(mediaId)
-                    return dataSpec.withUri(it.url.toUri())
+                    it.content.verify(downloadCache, mediaId)
+                    return dataSpec.withUri(it.stream.url.toUri())
                 }
             val playbackData: YTPlayerUtils.PlaybackData =
                 run {
@@ -279,18 +293,30 @@ class DownloadUtil
                     }
                     error("Unreachable")
                 }
+            if (playbackData.authFingerprint != YouTube.currentPlaybackAuthState().fingerprint ||
+                streamCacheKey != buildSongUrlCacheKey(youtubeId, requestedAudioQuality)
+            ) throw IOException("Download session changed")
+            val resolved = playbackData.downloadUrl(youtubeId)
+            resolved.content.verify(downloadCache, mediaId)
             persistPlaybackMetadata(mediaId, playbackData)
-
-            val streamUrl = playbackData.streamUrl
-
-            songUrlCache[streamCacheKey] =
-                AuthScopedCacheValue(
-                    url = streamUrl,
-                    expiresAtMs = System.currentTimeMillis() + (playbackData.streamExpiresInSeconds * 1000L),
-                    authFingerprint = playbackData.authFingerprint,
-                )
+            songUrlCache[streamCacheKey] = resolved
             lastResolveFailures.remove(mediaId)
-            return dataSpec.withUri(streamUrl.toUri())
+            return dataSpec.withUri(resolved.stream.url.toUri())
+        }
+
+        private fun YTPlayerUtils.PlaybackData.downloadUrl(id: String) = DownloadUrl(
+            AuthScopedCacheValue(
+                streamUrl,
+                System.currentTimeMillis() + streamExpiresInSeconds * 1000L,
+                authFingerprint,
+            ),
+            DownloadContent("yt:$id:${format.itag}", format.contentLength),
+        )
+
+        private fun resetDownloadContent(key: String) {
+            downloadCache.resetDownload(key)
+            pendingFlacDownloadFormats.remove(key)
+            invalidateCachedStreamUrls(key)
         }
 
         private val dataSourceFactory =
@@ -298,6 +324,8 @@ class DownloadUtil
                 CacheDataSource
                     .Factory()
                     .setCache(playerCache)
+                    // Only verified complete local copies may read the legacy player key.
+                    .setCacheKeyFactory { if (it.customData === localCopy) checkNotNull(it.key) else "upstream:${it.key}" }
                     .setUpstreamDataSourceFactory(
                         ChunkedDataSource.Factory(
                             upstream = OkHttpDataSource.Factory(mediaOkHttpClient),
@@ -338,13 +366,18 @@ class DownloadUtil
         val downloadNotificationHelper =
             DownloadNotificationHelper(context, ExoDownloadService.CHANNEL_ID)
 
+        private val downloaderFactory = DefaultDownloaderFactory(
+            CacheDataSource.Factory().setCache(downloadCache).setUpstreamDataSourceFactory(dataSourceFactory),
+            downloadExecutor,
+        )
+
         val downloadManager: DownloadManager =
             DownloadManager(
                 context,
-                databaseProvider,
-                downloadCache,
-                dataSourceFactory,
-                downloadExecutor,
+                DefaultDownloadIndex(databaseProvider),
+                DownloaderFactory { request ->
+                    ResumingDownloader(request, downloaderFactory, ::invalidateCachedStreamUrls, ::resetDownloadContent)
+                },
             ).apply {
                 maxParallelDownloads = DEFAULT_MAX_PARALLEL_DOWNLOADS
                 minRetryCount = DEFAULT_MIN_RETRY_COUNT
@@ -369,6 +402,7 @@ class DownloadUtil
                             if (download.state == Download.STATE_COMPLETED) {
                                 completedDownloadIds.update { it + downloadId }
                                 clearFailureReason(downloadId)
+                                resolvedIds.remove(downloadId)
                                 lastResolveFailures.remove(downloadId)
                                 pendingFlacDownloadFormats.remove(downloadId)?.let { flacStream ->
                                     persistFlacDownloadMetadata(downloadId, flacStream)
@@ -513,11 +547,13 @@ class DownloadUtil
         private fun buildSongUrlCacheKey(
             mediaId: String,
             requestedAudioQuality: AudioQuality,
-        ): String = "$mediaId:${requestedAudioQuality.name}"
+        ): String = "$mediaId:${requestedAudioQuality.name}:${YouTube.locale.gl}:${YouTube.locale.hl}"
 
         private fun invalidateCachedStreamUrls(mediaId: String) {
+            val youtubeId = resolvedIds.remove(mediaId) ?: mediaId
+            YTPlayerUtils.invalidateCachedStreamUrls(youtubeId)
             for (quality in AudioQuality.entries) {
-                songUrlCache.remove(buildSongUrlCacheKey(mediaId, quality))
+                songUrlCache.remove(buildSongUrlCacheKey(youtubeId, quality))
             }
         }
 
@@ -705,7 +741,7 @@ class DownloadUtil
             val requestedAudioQuality = resolveDownloadAudioQuality(lowDataModeActive)
             val streamCacheKey = buildSongUrlCacheKey(youtubeId, requestedAudioQuality)
             val authFingerprint = YouTube.currentPlaybackAuthState().fingerprint
-            if (songUrlCache[streamCacheKey]?.isValidFor(authFingerprint, YTPlayerUtils.STREAM_URL_EXPIRY_SAFETY_MS) == true) {
+            if (songUrlCache[streamCacheKey]?.stream?.isValidFor(authFingerprint, YTPlayerUtils.STREAM_URL_EXPIRY_SAFETY_MS) == true) {
                 return
             }
             val playbackData =
@@ -719,13 +755,8 @@ class DownloadUtil
                         )
                     }
                 }.getOrNull() ?: return
-            persistPlaybackMetadata(mediaId, playbackData)
-            songUrlCache[streamCacheKey] =
-                AuthScopedCacheValue(
-                    url = playbackData.streamUrl,
-                    expiresAtMs = System.currentTimeMillis() + (playbackData.streamExpiresInSeconds * 1000L),
-                    authFingerprint = playbackData.authFingerprint,
-                )
+            if (authFingerprint != YouTube.currentPlaybackAuthState().fingerprint) return
+            songUrlCache[streamCacheKey] = playbackData.downloadUrl(youtubeId)
         }
 
         private fun clearFailureReason(mediaId: String) {

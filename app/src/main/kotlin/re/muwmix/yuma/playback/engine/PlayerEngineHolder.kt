@@ -77,7 +77,7 @@ import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.TimeUnit
 
 @UnstableApi
-class PlayerEngineHolder {
+class PlayerEngineHolder(private val network: () -> Long? = { null }) {
     lateinit var localPlayer: ExoPlayer
     lateinit var player: Player
     lateinit var controller: DeckController
@@ -105,7 +105,7 @@ class PlayerEngineHolder {
     val mediaOkHttpClient: OkHttpClient by lazy {
         OkHttpClient
             .Builder()
-            .proxy(YouTube.streamOkHttpProxy)
+            .mediaNetwork(network)
             .proxyAuthenticator(ProxyAuth.proxyAuthenticator)
             .followRedirects(true)
             .followSslRedirects(true)

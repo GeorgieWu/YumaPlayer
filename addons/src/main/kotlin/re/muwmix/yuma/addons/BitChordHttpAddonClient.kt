@@ -44,7 +44,7 @@ class BitChordHttpAddonClient(
             if (artist.isNotBlank()) urlBuilder.setQueryParameter("artist", artist)
 
             val request = Request.Builder().url(urlBuilder.build()).header("Accept", "application/json").build()
-            val body = httpClient.newCall(request).execute().use { resp ->
+            val body = httpClient.readAddon(request) { resp ->
                 if (!resp.isSuccessful) throw IOException("HTTP ${resp.code} from search on ${addon.id}")
                 resp.body.string().ifEmpty { throw IOException("Empty search response body from ${addon.id}") }
             }
@@ -67,7 +67,7 @@ class BitChordHttpAddonClient(
             urlBuilder.setQueryParameter("quality", quality)
 
             val request = Request.Builder().url(urlBuilder.build()).header("Accept", "application/json").build()
-            val body = httpClient.newCall(request).execute().use { resp ->
+            val body = httpClient.readAddon(request) { resp ->
                 if (!resp.isSuccessful) throw IOException("HTTP ${resp.code} from stream on ${addon.id}")
                 resp.body.string()
             }

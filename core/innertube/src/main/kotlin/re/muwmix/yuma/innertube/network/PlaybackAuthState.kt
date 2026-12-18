@@ -19,6 +19,7 @@ data class PlaybackAuthState(
     val poTokenGvs: String? = null,
     val poTokenPlayer: String? = null,
     val webClientPoTokenEnabled: Boolean = false,
+    val accountIndex: Int? = null,
 ) {
     val hasLoginCookie: Boolean
         get() = hasYouTubeLoginCookie(cookie)
@@ -43,6 +44,7 @@ data class PlaybackAuthState(
                     cookie.orEmpty(),
                     visitorData.orEmpty(),
                     dataSyncId.orEmpty(),
+                    accountIndex?.toString().orEmpty(),
                     poToken.orEmpty(),
                     poTokenGvs.orEmpty(),
                     poTokenPlayer.orEmpty(),
@@ -55,6 +57,7 @@ data class PlaybackAuthState(
             cookie = cookie.normalizeAuthValue(),
             visitorData = visitorData.normalizeAuthValue(),
             dataSyncId = dataSyncId.normalizeDataSyncId(),
+            accountIndex = accountIndex?.takeIf { it >= 0 && hasLoginCookie },
             poToken = poToken.normalizeAuthValue(),
             poTokenGvs = poTokenGvs.normalizeAuthValue(),
             poTokenPlayer = poTokenPlayer.normalizeAuthValue(),

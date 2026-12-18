@@ -14,6 +14,7 @@ import re.muwmix.yuma.constants.AccountChannelHandleKey
 import re.muwmix.yuma.constants.AccountEmailKey
 import re.muwmix.yuma.constants.AccountNameKey
 import re.muwmix.yuma.constants.DataSyncIdKey
+import re.muwmix.yuma.constants.YouTubeAccountIndexKey
 import re.muwmix.yuma.constants.ForceSyncOnAccountSwitchKey
 import re.muwmix.yuma.constants.HideYtmLikedSongsKey
 import re.muwmix.yuma.constants.InnerTubeCookieKey
@@ -47,6 +48,7 @@ internal class AccountSessionData(
     val visitorData: String,
     val onVisitorDataChange: (String) -> Unit,
     val dataSyncId: String,
+    val accountIndex: Int?,
     val onDataSyncIdChange: (String) -> Unit,
     val useLoginForBrowse: Boolean,
     val onUseLoginForBrowseChange: (Boolean) -> Unit,
@@ -70,14 +72,28 @@ internal class AccountSessionData(
     val onSpotifySyncLikesChange: (Boolean) -> Unit,
     val hideYtmLikedSongs: Boolean,
     val onHideYtmLikedSongsChange: (Boolean) -> Unit,
-)
+) {
+    val activeSavedAccountId = savedAccounts.accounts.firstOrNull {
+        it.matchesSession(innerTubeCookie, accountIndex, dataSyncId)
+    }?.id
+}
 
 @Composable
 internal fun rememberAccountSessionBinding(context: Context): AccountSessionData {
     val (accountNamePref, onAccountNameChange) = rememberPreference(AccountNameKey, "")
     val (accountEmail, onAccountEmailChange) = rememberPreference(AccountEmailKey, "")
     val (accountChannelHandle, onAccountChannelHandleChange) = rememberPreference(AccountChannelHandleKey, "")
-    val (innerTubeCookie, onInnerTubeCookieChange) = rememberPreference(InnerTubeCookieKey, "")
+    val (innerTubeCookie, _) = rememberPreference(InnerTubeCookieKey, "")
+    val (accountIndex, _) = rememberPreference(YouTubeAccountIndexKey, -1)
+    val onInnerTubeCookieChange: (String) -> Unit = { value ->
+        PreferenceStore.launchEdit(context.dataStore) {
+            if (this[InnerTubeCookieKey] != value) {
+                remove(YouTubeAccountIndexKey)
+                remove(re.muwmix.yuma.constants.LoginPoTokenKey)
+            }
+            this[InnerTubeCookieKey] = value
+        }
+    }
     val (visitorData, onVisitorDataChange) = rememberPreference(VisitorDataKey, "")
     val (dataSyncId, onDataSyncIdChange) = rememberPreference(DataSyncIdKey, "")
     val (useLoginForBrowse, onUseLoginForBrowseChange) = rememberPreference(UseLoginForBrowse, true)
@@ -115,6 +131,7 @@ internal fun rememberAccountSessionBinding(context: Context): AccountSessionData
         accountChannelHandle = accountChannelHandle,
         onAccountChannelHandleChange = onAccountChannelHandleChange,
         innerTubeCookie = innerTubeCookie,
+        accountIndex = accountIndex.takeIf { it >= 0 },
         onInnerTubeCookieChange = onInnerTubeCookieChange,
         visitorData = visitorData,
         onVisitorDataChange = onVisitorDataChange,

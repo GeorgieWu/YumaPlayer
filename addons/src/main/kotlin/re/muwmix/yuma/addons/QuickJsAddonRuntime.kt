@@ -27,6 +27,8 @@ class QuickJsAddonRuntime(
     private val engineLock = Any()
     private val pools = LinkedHashMap<String, Pool>(16, 0.75f, true)
 
+    private val budgets = java.util.Collections.synchronizedMap(java.util.WeakHashMap<QuickJs, FetchBudget>())
+
     private class Pool(val jsCode: String, val fetchBase: String) {
         val free = Channel<QuickJs>(Channel.UNLIMITED)
         val lock = Mutex()
@@ -69,7 +71,9 @@ class QuickJsAddonRuntime(
         qjs.memoryLimit = MEMORY_LIMIT_BYTES
         qjs.maxStackSize = STACK_LIMIT_BYTES
         try {
-            bindHost(qjs, fetchBase)
+            val budget = FetchBudget()
+            budgets[qjs] = budget
+            bindHost(qjs, fetchBase, budget)
             qjs.evaluate<Unit>(AddonJsHostPolyfills.HOST_INIT_SCRIPT)
             val cleanCode = AddonJsPreprocessor.preprocess(jsCode)
             val wrapped = """
@@ -100,7 +104,7 @@ class QuickJsAddonRuntime(
         }
     }
 
-    private suspend fun bindHost(qjs: QuickJs, fetchBase: String) {
+    private suspend fun bindHost(qjs: QuickJs, fetchBase: String, budget: FetchBudget) {
         qjs.function("__yumaLog") { args: Array<Any?> -> Timber.tag(TAG).d("[JS] ${args.joinToString(" ")}") }
         qjs.function("__yumaInfo") { args: Array<Any?> -> Timber.tag(TAG).i("[JS] ${args.joinToString(" ")}") }
         qjs.function("__yumaWarn") { args: Array<Any?> -> Timber.tag(TAG).w("[JS] ${args.joinToString(" ")}") }
@@ -110,7 +114,7 @@ class QuickJsAddonRuntime(
         }
         qjs.asyncFunction<String, String>("__yumaFetch") { reqJson: String ->
             withContext(Dispatchers.IO) {
-                transport.executeFetch(reqJson, fetchBase)
+                transport.executeFetch(reqJson, fetchBase, budget)
             }
         }
     }
@@ -121,6 +125,7 @@ class QuickJsAddonRuntime(
 
         return withContext(Dispatchers.Default) {
             val qjs = acquireEngine(pool)
+            budgets.getValue(qjs).reset()
             try {
                 withTimeout(TIMEOUT_MS) {
                     val argsJoined = args.joinToString(",")
@@ -136,7 +141,7 @@ class QuickJsAddonRuntime(
                                 var r = await fn($argsJoined);
                                 __yuma_resolved_json = typeof r === 'string' ? r : JSON.stringify(r);
                             } catch(e) {
-                                __yuma_resolved_json = JSON.stringify({ error: e && e.message ? e.message : String(e) });
+                                __yuma_resolved_json = JSON.stringify({ error: String(e && e.message || e).slice(0, 200) });
                             }
                         })();
                     """.trimIndent()

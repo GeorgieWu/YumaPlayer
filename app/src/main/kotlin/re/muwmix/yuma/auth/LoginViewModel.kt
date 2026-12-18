@@ -17,10 +17,6 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.launch
-import re.muwmix.yuma.auth.CompleteYouTubeLoginUseCase
-import re.muwmix.yuma.auth.MissingYouTubeDataSyncIdException
-import re.muwmix.yuma.auth.SaveYouTubePoTokenUseCase
-import re.muwmix.yuma.auth.UpdateYouTubeLoginContextUseCase
 import re.muwmix.yuma.innertube.PlaybackAuthState
 import timber.log.Timber
 import javax.inject.Inject
@@ -61,8 +57,6 @@ class LoginViewModel
     @Inject
     constructor(
         private val completeYouTubeLogin: CompleteYouTubeLoginUseCase,
-        private val updateYouTubeLoginContext: UpdateYouTubeLoginContextUseCase,
-        private val saveYouTubePoToken: SaveYouTubePoTokenUseCase,
     ) : ViewModel() {
         private val _screenState = MutableStateFlow<LoginScreenState>(LoginScreenState.Empty)
         val screenState: StateFlow<LoginScreenState> = _screenState.asStateFlow()
@@ -70,59 +64,34 @@ class LoginViewModel
         private val _events = Channel<LoginEvent>(Channel.BUFFERED)
         val events = _events.receiveAsFlow()
 
-        private var latestVisitorData: String? = null
-        private var latestDataSyncId: String? = null
         private var loginJob: Job? = null
-        private var activeCookie: String? = null
-        private var completedCookie: String? = null
+        private var pending = PlaybackAuthState.EMPTY
 
-        fun onVisitorDataExtracted(visitorData: String?) {
-            val normalized = visitorData.normalizeAuthValue() ?: return
-            latestVisitorData = normalized
-            viewModelScope.launch {
-                updateYouTubeLoginContext(visitorData = normalized)
-            }
-        }
-
-        fun onDataSyncIdExtracted(dataSyncId: String?) {
-            val normalized = dataSyncId.normalizeDataSyncId() ?: return
-            val currentState = _screenState.value
-            if (currentState is LoginScreenState.Success && currentState.account.dataSyncId != normalized) return
-
-            latestDataSyncId = normalized
-            viewModelScope.launch {
-                updateYouTubeLoginContext(dataSyncId = normalized)
-            }
-            if (currentState is LoginScreenState.Error && currentState.error == LoginError.MissingDataSyncId) {
-                onCookiesCaptured(activeCookie)
-            }
-        }
-
-        fun onPoTokenExtracted(poToken: String?) {
-            val normalized = poToken.normalizeAuthValue() ?: return
-            viewModelScope.launch {
-                saveYouTubePoToken(normalized)
-            }
-        }
-
-        fun onCookiesCaptured(cookie: String?) {
-            val normalizedCookie = cookie.normalizeAuthValue() ?: return
-            if (completedCookie == normalizedCookie) return
-            if (loginJob?.isActive == true && activeCookie == normalizedCookie) return
-
-            activeCookie = normalizedCookie
+        fun onLoginPageCaptured(
+            cookie: String,
+            visitorData: String?,
+            dataSyncId: String?,
+            poToken: String?,
+            accountIndex: Int? = null,
+        ) {
+            if (_screenState.value is LoginScreenState.Success) return
+            val previous = pending
+            val sameAccount = cookie == previous.cookie &&
+                (accountIndex == null || previous.accountIndex == null || previous.accountIndex == accountIndex)
+            val state = PlaybackAuthState(
+                cookie = cookie,
+                visitorData = visitorData ?: previous.visitorData.takeIf { sameAccount },
+                dataSyncId = dataSyncId ?: previous.dataSyncId.takeIf { sameAccount },
+                poToken = poToken ?: previous.poToken.takeIf { sameAccount },
+                accountIndex = accountIndex ?: previous.accountIndex.takeIf { sameAccount },
+            ).normalized()
+            if (!state.hasLoginCookie || state == previous) return
+            pending = state
             loginJob?.cancel()
             loginJob =
                 viewModelScope.launch {
                     _screenState.value = LoginScreenState.Loading
-                    completeYouTubeLogin(
-                        cookie = normalizedCookie,
-                        visitorData = latestVisitorData,
-                        dataSyncId = latestDataSyncId,
-                    ).onSuccess { session ->
-                        completedCookie = normalizedCookie
-                        latestVisitorData = session.authState.visitorData
-                        latestDataSyncId = session.authState.dataSyncId
+                    completeYouTubeLogin(state).onSuccess { session ->
                         _screenState.value =
                             LoginScreenState.Success(
                                 LoginAccountUiModel(
@@ -147,10 +116,3 @@ class LoginViewModel
                 }
         }
     }
-
-private fun String?.normalizeAuthValue(): String? {
-    val trimmed = this?.trim()
-    return trimmed?.takeIf { it.isNotEmpty() && !it.equals("null", ignoreCase = true) }
-}
-
-private fun String?.normalizeDataSyncId(): String? = PlaybackAuthState(dataSyncId = this).normalized().dataSyncId

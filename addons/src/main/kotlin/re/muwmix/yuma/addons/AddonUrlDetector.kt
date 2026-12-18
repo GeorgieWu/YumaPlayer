@@ -161,9 +161,9 @@ class AddonUrlDetector(
         return Result.success(DetectedAddonSource.HttpAddon(baseUrl = baseUrl, descriptor = descriptor))
     }
 
-    private fun fetchJson(url: String): Result<String> = runCatching {
+    private suspend fun fetchJson(url: String): Result<String> = runCatching {
         val request = Request.Builder().url(url).header("Accept", "application/json").build()
-        httpClient.newCall(request).execute().use { resp ->
+        httpClient.readAddon(request) { resp ->
             if (!resp.isSuccessful) {
                 val msg = when (resp.code) {
                     404 -> "HTTP 404 — not found"

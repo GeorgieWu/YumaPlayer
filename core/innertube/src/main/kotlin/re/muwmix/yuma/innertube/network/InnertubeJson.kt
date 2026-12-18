@@ -21,6 +21,11 @@ import re.muwmix.yuma.innertube.models.getContinuation
 import re.muwmix.yuma.innertube.models.withHighResAvatar
 import re.muwmix.yuma.innertube.pages.LibraryPage
 
+internal fun signedInAccountIndex(page: String): Int? {
+    if (!Regex(""""LOGGED_IN"\s*:\s*true""").containsMatchIn(page)) return null
+    return Regex(""""SESSION_INDEX"\s*:\s*"?(\d+)""").find(page)?.groupValues?.get(1)?.toIntOrNull()
+}
+
 internal fun parseAccountChannel(renderer: JsonObject): AccountChannel? {
     val isDisabled = renderer.booleanValue("isDisabled") ?: false
     val hasChannel = renderer.booleanValue("hasChannel") ?: true
@@ -43,21 +48,27 @@ internal fun parseAccountChannel(renderer: JsonObject): AccountChannel? {
     )
 }
 
+private fun JsonObject.directDataSyncId(): String? =
+    sequenceOf("datasyncId", "dataSyncId", "datasyncIdToken")
+        .mapNotNull { this[it]?.jsonPrimitiveOrNull()?.contentOrNull?.normalizeAccountChannelDataSyncId() }
+        .firstOrNull()
+
 internal fun JsonObject.parseAccountChannelDataSyncId(): String? =
-    (this["dataSyncId"]?.jsonPrimitiveOrNull()?.contentOrNull
-        ?: this["serviceEndpoint"]?.findDelegationValue())
-        ?.normalizeAccountChannelDataSyncId()
+    directDataSyncId() ?: this["serviceEndpoint"]?.findDelegationValue()?.normalizeAccountChannelDataSyncId()
 
 internal fun JsonElement.findMainAppWebDataSyncId(): String? =
-    (this as? JsonObject)
-        ?.get("responseContext")
-        ?.jsonObjectOrNull()
-        ?.get("mainAppWebResponseContext")
-        ?.jsonObjectOrNull()
-        ?.get("dataSyncId")
-        ?.jsonPrimitiveOrNull()
-        ?.contentOrNull
-        ?.normalizeAccountChannelDataSyncId()
+    (this as? JsonObject)?.get("responseContext")?.jsonObjectOrNull()
+        ?.get("mainAppWebResponseContext")?.jsonObjectOrNull()?.directDataSyncId()
+
+internal fun JsonElement.accountItems(): Sequence<JsonObject> =
+    objectsNamed("accountItem") + objectsNamed("accountItemRenderer")
+
+internal fun JsonElement.findAccountDataSyncId(): String? =
+    findMainAppWebDataSyncId() ?: accountItems()
+        .filter { it.booleanValue("isDisabled") != true && it.booleanValue("hasChannel") != false }
+        .sortedByDescending { it.booleanValue("isSelected") == true }
+        .mapNotNull { it.parseAccountChannelDataSyncId() }
+        .firstOrNull()
 
 internal fun JsonElement.objectsNamed(name: String): Sequence<JsonObject> =
     sequence {
@@ -144,6 +155,7 @@ internal fun JsonElement.findDelegationValue(): String? {
     val directKeys =
         setOf(
             "datasyncIdToken",
+            "datasyncId",
             "dataSyncId",
             "delegatedSessionId",
             "pageId",

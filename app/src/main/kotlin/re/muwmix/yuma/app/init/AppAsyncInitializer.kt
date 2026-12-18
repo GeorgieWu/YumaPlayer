@@ -39,6 +39,11 @@ import kotlin.system.exitProcess
 
 internal fun App.initializeDeferredAsync() {
     applicationScope.launch(Dispatchers.IO) {
+        dataStore.data.map {
+            listOf(it[ContentCountryKey], it[ContentLanguageKey], it[PlayerStreamClientKey])
+        }.distinctUntilChanged().collect { re.muwmix.yuma.utils.StreamUrlCache.clearStreamUrls() }
+    }
+    applicationScope.launch(Dispatchers.IO) {
         try {
             SplashGate.awaitSplashDone(5000L)
             delay(1500L)

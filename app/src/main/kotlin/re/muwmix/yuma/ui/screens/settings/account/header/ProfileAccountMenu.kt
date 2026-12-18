@@ -26,7 +26,7 @@ fun ProfileAccountMenu(
     activeDataSyncId: String?,
     onSwitchAccountChannel: (AccountChannelUiModel) -> Unit,
     savedAccounts: SavedAccountCollection,
-    activeInnerTubeCookie: String,
+    activeSavedAccountId: String?,
     onRemoveAccount: (SavedAccount) -> Unit,
     onSwitchAccount: (SavedAccount) -> Unit,
     isLoggedIn: Boolean,
@@ -54,7 +54,7 @@ fun ProfileAccountMenu(
 
         SavedAccountsSection(
             savedAccounts = savedAccounts,
-            activeInnerTubeCookie = activeInnerTubeCookie,
+            activeSavedAccountId = activeSavedAccountId,
             onSwitchAccount = onSwitchAccount,
             onRemoveAccount = onRemoveAccount,
             onDismissRequest = onDismissRequest,
@@ -62,7 +62,7 @@ fun ProfileAccountMenu(
 
         AccountActionGroup(
             isLoggedIn = isLoggedIn,
-            isCurrentSaved = savedAccounts.accounts.any { it.innerTubeCookie == activeInnerTubeCookie },
+            isCurrentSaved = savedAccounts.accounts.any { it.id == activeSavedAccountId },
             onSaveAccount = onSaveAccount,
             onAddAnotherAccount = onAddAnotherAccount,
             onAdvancedLogin = onAdvancedLogin,

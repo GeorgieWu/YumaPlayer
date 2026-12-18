@@ -19,9 +19,9 @@ object PlaybackErrorClassifiers {
     val RETRYABLE_STREAM_RESPONSE_CODES = setOf(403, 404, 410, 416)
 
     fun findRetryableStreamFailure(
-        error: PlaybackException,
+        error: Throwable,
     ): HttpDataSource.InvalidResponseCodeException? {
-        var throwable: Throwable? = error.cause
+        var throwable: Throwable? = error
         while (throwable != null) {
             if (throwable is HttpDataSource.InvalidResponseCodeException &&
                 throwable.responseCode in RETRYABLE_STREAM_RESPONSE_CODES

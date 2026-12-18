@@ -87,6 +87,8 @@ object BotGuardTokenGenerator {
     private val httpClient =
         OkHttpClient
             .Builder()
+            .followRedirects(false)
+            .followSslRedirects(false)
             .callTimeout(20, TimeUnit.SECONDS)
             .build()
 
@@ -544,17 +546,14 @@ object BotGuardTokenGenerator {
                             ).toHeaders(),
                         ).build()
 
-                val response =
-                    withContext(Dispatchers.IO) {
-                        httpClient.newCall(request).execute()
+                // The API uses fixed POST endpoints. Never forward the body or headers.
+                val body = withContext(Dispatchers.IO) {
+                    httpClient.newCall(request).execute().use { response ->
+                        if (response.code != 200) throw PoTokenException("BotGuard HTTP ${response.code}")
+                        response.body.string()
                     }
-
-                if (response.code != 200) {
-                    signalError(PoTokenException("BotGuard HTTP ${response.code} from $url"))
-                } else {
-                    val body = withContext(Dispatchers.IO) { response.body!!.string() }
-                    onSuccess(body)
                 }
+                onSuccess(body)
             }
         }
 

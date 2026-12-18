@@ -77,11 +77,12 @@ internal fun buildAppendShuffleOrder(
         index = timeline.getNextWindowIndex(index, REPEAT_MODE_OFF, true)
     }
     val existing = timeline.windowCount
-    val currentPosInPlayOrder = if (currentWindowIndex != C.INDEX_UNSET) {
-        playOrder.indexOf(currentWindowIndex)
-    } else {
-        -1
+    // Without a current item there is no safe boundary for reshuffling an existing queue.
+    if (currentWindowIndex == C.INDEX_UNSET) {
+        val order = playOrder + (existing until existing + addedCount)
+        return DefaultShuffleOrder(order.toIntArray(), randomSeed)
     }
+    val currentPosInPlayOrder = playOrder.indexOf(currentWindowIndex)
 
     Timber.tag("ShuffleDiag").d(
         "buildAppendShuffleOrder: existing=$existing, addedCount=$addedCount, currentPosInPlayOrder=$currentPosInPlayOrder"

@@ -6,7 +6,6 @@
 
 package re.muwmix.yuma.utils
 
-import android.util.Log
 import re.muwmix.yuma.constants.PlayerStreamClient
 import re.muwmix.yuma.innertube.YouTube
 import re.muwmix.yuma.innertube.models.YouTubeClient
@@ -141,6 +140,7 @@ object StreamUrlCache {
         }
 
         streamUrlCache.compute(mediaId) { _, existing ->
+            if (authFingerprint != YouTube.currentPlaybackAuthState().fingerprint) return@compute existing
             val safeExpiresAtMs = if (existing != null && existing.url == url) {
                 minOf(existing.expiresAtMs, cappedExpiryMs)
             } else {
@@ -157,8 +157,6 @@ object StreamUrlCache {
     }
 
     fun clearPlaybackAuthCaches() {
-        val trace = Log.getStackTraceString(Throwable())
-        Timber.tag("StreamUrlCache").e("CLEAR_ALL_AUTH CALLED! StackTrace:\n$trace")
         streamUrlCache.clear()
         failedStreamClientsUntil.clear()
         poTokenCache.clear()
@@ -166,8 +164,6 @@ object StreamUrlCache {
     }
 
     fun clearStreamUrls() {
-        val trace = Log.getStackTraceString(Throwable())
-        Timber.tag("StreamUrlCache").e("CLEAR_STREAM_URLS CALLED! StackTrace:\n$trace")
         streamUrlCache.clear()
     }
 

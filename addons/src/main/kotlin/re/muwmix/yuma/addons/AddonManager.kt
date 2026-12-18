@@ -136,7 +136,7 @@ class AddonManager(
         if (runtime.isLoaded(addon.id)) return Result.success(Unit)
         val jsCodeResult = runCatching {
             val req = Request.Builder().url(addon.downloadUrl).build()
-            httpClient.newCall(req).execute().use { resp ->
+            httpClient.readAddon(req) { resp ->
                 if (!resp.isSuccessful) throw IllegalStateException("HTTP ${resp.code} downloading ${addon.id}")
                 resp.body.string().ifEmpty { throw IllegalStateException("Empty body for ${addon.id}") }
             }
@@ -160,7 +160,7 @@ class AddonManager(
                     ok = false,
                     latencyMs = System.currentTimeMillis() - start,
                     tracksFound = 0,
-                    message = loadRes.exceptionOrNull()?.message ?: "Failed to load addon",
+                    message = loadRes.exceptionOrNull()?.addonMessage() ?: "Failed to load addon",
                 )
             }
             runtime.searchTracks(addonId, "Daft Punk", limit = 1)
@@ -171,7 +171,7 @@ class AddonManager(
                 AddonCheckResult(ok = true, latencyMs = latency, tracksFound = tracks.size, message = "OK")
             },
             onFailure = { err ->
-                AddonCheckResult(ok = false, latencyMs = latency, tracksFound = 0, message = err.message ?: "Search failed")
+                AddonCheckResult(ok = false, latencyMs = latency, tracksFound = 0, message = err.addonMessage())
             },
         )
     }
@@ -249,7 +249,7 @@ class AddonManager(
         quality: String,
         fetcher: suspend (String) -> Result<List<AddonTrack>>,
     ): List<AddonTrack>? {
-        for (term in query.searchTerms()) {
+        for (term in query.searchTerms().distinct().take(3)) {
             val tracks = searchShared.get(
                 key = SharedCalls.keyOf(addonId, term, quality),
                 describe = { "searchTracks($addonId, $term, $quality)" },

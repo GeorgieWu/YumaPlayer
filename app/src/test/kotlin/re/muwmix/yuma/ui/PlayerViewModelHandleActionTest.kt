@@ -49,8 +49,7 @@ class PlayerViewModelHandleActionTest {
     private lateinit var database: MusicDatabase
     private lateinit var connectionHolder: PlayerConnectionHolder
     private lateinit var audioPlayer: Player
-    private val queueWindowsFlow = MutableStateFlow<List<Timeline.Window>>(emptyList())
-    private val currentWindowIndexFlow = MutableStateFlow(-1)
+    private val snapshot = MutableStateFlow(PlayerConnection.QueueSnapshot())
 
     @Before
     fun setup() {
@@ -69,10 +68,16 @@ class PlayerViewModelHandleActionTest {
         
         val playerConnection = mockk<PlayerConnection>(relaxed = true)
         every { playerConnection.database } returns database
+        every { playerConnection.isPlaying } returns MutableStateFlow(false)
+        every { playerConnection.currentSong } returns MutableStateFlow(null)
+        every { playerConnection.currentFormat } returns MutableStateFlow(null)
+        every { playerConnection.audioFormat } returns MutableStateFlow(null)
+        every { playerConnection.playbackState } returns MutableStateFlow(0)
+        every { playerConnection.shuffleModeEnabled } returns MutableStateFlow(false)
+        every { playerConnection.repeatMode } returns MutableStateFlow(0)
+        every { playerConnection.service.sleepTimer.remainingSeconds } returns MutableStateFlow(0L)
         every { playerConnection.player } returns audioPlayer
-        every { playerConnection.queueWindows } returns queueWindowsFlow
-        every { playerConnection.currentWindowIndex } returns currentWindowIndexFlow
-        every { playerConnection.queueTitle } returns MutableStateFlow<String?>(null)
+        every { playerConnection.queueSnapshot } returns snapshot
         
         val metadataFlow = MutableStateFlow<MediaMetadata?>(
             MediaMetadata(
@@ -194,8 +199,7 @@ class PlayerViewModelHandleActionTest {
         val window2 = Timeline.Window()
         val windows = listOf(window1, window2)
 
-        queueWindowsFlow.value = windows
-        currentWindowIndexFlow.value = 1
+        snapshot.value = PlayerConnection.QueueSnapshot(windows, 1)
         testDispatcher.scheduler.advanceUntilIdle()
 
         assertEquals(2, viewModel.queueState.value.queueWindows.size)

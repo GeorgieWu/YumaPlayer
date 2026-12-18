@@ -76,7 +76,7 @@ data class AccountSettingsUiState(
     val accountImageUrl: String? = null,
     val isLoggedIn: Boolean = false,
     val savedAccounts: SavedAccountCollection = SavedAccountCollection(emptyList()),
-    val activeInnerTubeCookie: String = "",
+    val activeSavedAccountId: String? = null,
     val activeDataSyncId: String = "",
     val accountChannelsState: AccountChannelsState = AccountChannelsState.Loading,
     val extractedColorHex: String? = null,

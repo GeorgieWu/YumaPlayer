@@ -68,9 +68,7 @@ class StaticLyricsTest {
         every { connection.audioFormat } returns MutableStateFlow(null)
         every { connection.shuffleModeEnabled } returns MutableStateFlow(false)
         every { connection.repeatMode } returns MutableStateFlow(0)
-        every { connection.queueWindows } returns MutableStateFlow(emptyList())
-        every { connection.currentWindowIndex } returns MutableStateFlow(-1)
-        every { connection.queueTitle } returns MutableStateFlow(null)
+        every { connection.queueSnapshot } returns MutableStateFlow(PlayerConnection.QueueSnapshot())
         every { connection.service.sleepTimer.remainingSeconds } returns MutableStateFlow(0L)
         every { settingsRepository.isBlurBackgroundEnabled() } returns false
         every { settingsRepository.isAutoDownloadLyricsEnabled() } returns false

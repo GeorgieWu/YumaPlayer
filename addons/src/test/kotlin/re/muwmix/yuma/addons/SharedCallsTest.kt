@@ -14,6 +14,29 @@ import java.util.concurrent.atomic.AtomicInteger
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class SharedCallsTest {
+    @Test fun cancelsProducerOnlyWhenFinalConsumerLeaves() = runTest {
+        val shared = SharedCalls<String>(10_000, this, log = {})
+        var cancelled = false
+        val first = async {
+            shared.get("key", { "first" }) {
+                try {
+                    kotlinx.coroutines.awaitCancellation()
+                } finally {
+                    cancelled = true
+                }
+            }
+        }
+        val other = async { shared.get("key", { "other" }) { error("duplicate") } }
+        testScheduler.runCurrent()
+        first.cancel()
+        testScheduler.runCurrent()
+        assertEquals(false, cancelled)
+        other.cancel()
+        testScheduler.runCurrent()
+        assertEquals(true, cancelled)
+        assertEquals(0, shared.size())
+    }
+
 
     @Test
     fun get_deduplicatesConcurrentCalls() = runTest {

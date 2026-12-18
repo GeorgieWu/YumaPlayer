@@ -350,7 +350,9 @@ class MusicService :
         )
     }
 
-    internal val playerEngineHolder = PlayerEngineHolder()
+    internal val playerEngineHolder = PlayerEngineHolder {
+        if (::connectivityManager.isInitialized) connectivityManager.activeNetwork?.networkHandle else null
+    }
     internal val serviceSessionHolder = ServiceSessionHolder()
 
     internal var audioManager: AudioManager get() = audioPolicyHolder.audioManager; set(v) { audioPolicyHolder.audioManager = v }

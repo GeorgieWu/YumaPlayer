@@ -70,6 +70,7 @@ class DjFilterAudioProcessor : BaseAudioProcessor() {
 
     override fun onConfigure(inputAudioFormat: AudioProcessor.AudioFormat): AudioProcessor.AudioFormat {
         if (inputAudioFormat.encoding != C.ENCODING_PCM_16BIT &&
+            inputAudioFormat.encoding != C.ENCODING_PCM_24BIT &&
             inputAudioFormat.encoding != C.ENCODING_PCM_FLOAT
         ) {
             Timber.tag("DjFilter").d("bypass: unsupported encoding=${inputAudioFormat.encoding}")
@@ -110,7 +111,11 @@ class DjFilterAudioProcessor : BaseAudioProcessor() {
             return
         }
 
-        val bytesPerSample = if (encoding == C.ENCODING_PCM_FLOAT) 4 else 2
+        val bytesPerSample = when (encoding) {
+            C.ENCODING_PCM_FLOAT -> 4
+            C.ENCODING_PCM_24BIT -> 3
+            else -> 2
+        }
         val frames = inputBuffer.remaining() / (bytesPerSample * channelCount)
         if (frames == 0) return
 

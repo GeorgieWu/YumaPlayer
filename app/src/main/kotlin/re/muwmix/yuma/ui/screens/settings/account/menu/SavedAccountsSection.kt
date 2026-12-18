@@ -38,7 +38,7 @@ import re.muwmix.yuma.utils.SavedAccountCollection
 @Composable
 internal fun SavedAccountsSection(
     savedAccounts: SavedAccountCollection,
-    activeInnerTubeCookie: String,
+    activeSavedAccountId: String?,
     onSwitchAccount: (SavedAccount) -> Unit,
     onRemoveAccount: (SavedAccount) -> Unit,
     onDismissRequest: () -> Unit,
@@ -58,7 +58,7 @@ internal fun SavedAccountsSection(
             modifier = Modifier.padding(start = 4.dp, bottom = 4.dp),
         )
         savedAccounts.accounts.forEachIndexed { index, account ->
-            val isCurrent = account.innerTubeCookie == activeInnerTubeCookie
+            val isCurrent = account.id == activeSavedAccountId
             val shape = segmentedSettingsItemShape(index, savedAccounts.accounts.size)
             val position = yumaSegmentPosition(index, savedAccounts.accounts.size)
             val baseBackground = if (isCurrent) {

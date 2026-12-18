@@ -14,6 +14,7 @@ import javax.inject.Inject
 import javax.inject.Singleton
 
 interface LyricsRepository {
+    suspend fun saveFetchedLyrics(id: String, lyrics: String, expected: LyricsEntity?)
     suspend fun getLyricsById(id: String): LyricsEntity?
     suspend fun replaceLyrics(id: String, lyrics: String, source: String)
 }
@@ -24,6 +25,15 @@ class LyricsRepositoryImpl @Inject constructor(
 ) : LyricsRepository {
     override suspend fun getLyricsById(id: String): LyricsEntity? = withContext(Dispatchers.IO) {
         database.getLyricsById(id)
+    }
+
+    override suspend fun saveFetchedLyrics(id: String, lyrics: String, expected: LyricsEntity?) {
+        if (lyrics.isBlank() || lyrics == LyricsEntity.LYRICS_NOT_FOUND) return
+        database.withTransaction {
+            if (getLyricsById(id) == expected && (expected == null || expected.source == LyricsEntity.Source.REMOTE.value)) {
+                replaceLyrics(id, lyrics, LyricsEntity.Source.REMOTE.value)
+            }
+        }
     }
 
     override suspend fun replaceLyrics(id: String, lyrics: String, source: String): Unit = withContext(Dispatchers.IO) {

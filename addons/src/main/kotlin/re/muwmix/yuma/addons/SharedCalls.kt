@@ -18,7 +18,7 @@ class SharedCalls<T>(
     private val log: (String) -> Unit = { Timber.tag(TAG).d(it) },
     private val now: () -> Long = System::currentTimeMillis,
 ) {
-    private class Pending<T>(val work: Deferred<Result<T>>, val startedAtMs: Long)
+    private class Pending<T>(val work: Deferred<Result<T>>, val startedAtMs: Long, var consumers: Int = 0)
 
     private val entries = ConcurrentHashMap<String, Pending<T>>()
     private val lock = Mutex()
@@ -26,16 +26,30 @@ class SharedCalls<T>(
     suspend fun get(key: String, describe: () -> String, produce: suspend () -> Result<T>): Result<T> {
         val entry = lock.withLock {
             val live = entries[key]?.takeIf { it.work.isActive || (ttlMs > 0 && now() - it.startedAtMs < ttlMs) }
-            if (live != null) {
+            val selected = if (live != null) {
                 log("${describe()} — ${if (live.work.isActive) "ALREADY RUNNING" else "CACHE HIT"}")
                 live
             } else {
                 if (entries.size >= MAX_ENTRIES) prune()
                 Pending(scope.async { produce() }, now()).also { entries[key] = it }
             }
+            selected.consumers++
+            selected
         }
-        return entry.work.await().also { result ->
-            if (result.isFailure) entries.remove(key, entry)
+        try {
+            return entry.work.await().also { result ->
+                if (result.isFailure) entries.remove(key, entry)
+            }
+        } finally {
+            kotlinx.coroutines.withContext(kotlinx.coroutines.NonCancellable) {
+                lock.withLock {
+                    entry.consumers--
+                    if (entry.consumers == 0 && (entry.work.isActive || entry.work.isCancelled)) {
+                        entries.remove(key, entry)
+                        entry.work.cancel()
+                    }
+                }
+            }
         }
     }
 

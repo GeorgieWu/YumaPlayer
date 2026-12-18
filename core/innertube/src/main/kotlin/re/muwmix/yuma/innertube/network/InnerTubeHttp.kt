@@ -181,6 +181,7 @@ internal class InnerTubeHttp(
             if (setLogin && client.loginSupported) {
                 authState.cookie?.let { cookie ->
                     append("cookie", cookie)
+                    append("X-Goog-AuthUser", (authState.accountIndex ?: 0).toString())
                     val loginCookieValue = youtubeLoginCookieValue(cookie) ?: return@let
                     val currentTime = System.currentTimeMillis() / 1000
                     val sapisidHash = sha1("$currentTime $loginCookieValue $requestOrigin")
@@ -211,6 +212,7 @@ internal class InnerTubeHttp(
             if (client.loginSupported) {
                 authState.cookie?.let { cookie ->
                     append("cookie", cookie)
+                    append("X-Goog-AuthUser", (authState.accountIndex ?: 0).toString())
                     val loginCookieValue = youtubeLoginCookieValue(cookie) ?: return@let
                     val currentTime = System.currentTimeMillis() / 1000
                     val sapisidHash = sha1("$currentTime $loginCookieValue $requestOrigin")

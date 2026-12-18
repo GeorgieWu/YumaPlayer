@@ -34,7 +34,7 @@ internal fun createAccountActionHandlers(
 ): AccountActionHandlers {
     val saveCurrentAccount: () -> Unit = {
         val existing = decodeSavedAccounts(session.savedAccountsJson)
-        if (session.isLoggedIn && existing.none { it.innerTubeCookie == session.innerTubeCookie }) {
+        if (session.isLoggedIn && session.activeSavedAccountId == null) {
             val newAccount =
                 SavedAccount(
                     id = UUID.randomUUID().toString(),
@@ -44,6 +44,7 @@ internal fun createAccountActionHandlers(
                     innerTubeCookie = session.innerTubeCookie,
                     visitorData = session.visitorData,
                     dataSyncId = session.dataSyncId,
+                    accountIndex = session.accountIndex,
                     ytmSync = session.ytmSync,
                     selectedYtmPlaylists = session.selectedYtmPlaylists,
                 )

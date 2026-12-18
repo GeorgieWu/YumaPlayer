@@ -52,7 +52,6 @@ internal class InnerTubeAccount(private val http: InnerTubeHttp) {
                 ytClient(client, setLogin = true, authState = authState)
             }
             headers {
-                append("X-Goog-AuthUser", "0")
                 if (!delegatedId.isNullOrBlank()) {
                     append("X-Goog-PageId", delegatedId)
                 }

@@ -19,7 +19,8 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.distinctUntilChangedBy
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
@@ -31,7 +32,7 @@ import re.muwmix.yuma.constants.AccountChannelHandleKey
 import re.muwmix.yuma.constants.AccountEmailKey
 import re.muwmix.yuma.constants.AccountNameKey
 import re.muwmix.yuma.constants.DataSyncIdKey
-import re.muwmix.yuma.constants.InnerTubeCookieKey
+import re.muwmix.yuma.innertube.PlaybackAuthState
 import re.muwmix.yuma.constants.YtmSyncKey
 import re.muwmix.yuma.home.state.AccountChannelCollection
 import re.muwmix.yuma.home.state.AccountChannelUiModel
@@ -87,9 +88,9 @@ class HomeAccountCoordinator
             accentColorObserver.clear()
         }
 
-        private fun prepareYouTubeAccount(cookie: String): Boolean =
+        private fun prepareYouTubeAccount(state: PlaybackAuthState): Boolean =
             try {
-                YouTube.cookie = cookie
+                YouTube.authState = state
                 true
             } catch (e: Exception) {
                 Timber.e(e, "Failed to set YouTube cookie")
@@ -208,6 +209,7 @@ class HomeAccountCoordinator
                 _accountChannelsState.value = AccountChannelsState.Loading
 
                 context.dataStore.edit { preferences ->
+                    preferences.remove(re.muwmix.yuma.constants.LoginPoTokenKey)
                     preferences[DataSyncIdKey] = channel.dataSyncId
                     preferences[AccountNameKey] = channel.name
                     preferences[AccountChannelHandleKey] = channel.channelHandle
@@ -221,6 +223,7 @@ class HomeAccountCoordinator
                         .first()
                         .toPlaybackAuthState()
                 YouTube.authState = authState
+                re.muwmix.yuma.utils.YTPlayerUtils.clearPlaybackAuthCaches()
 
                 supervisorScope {
                     launch { refreshIdentity() }
@@ -295,9 +298,10 @@ class HomeAccountCoordinator
             activeObserverJob =
                 scope.launch(Dispatchers.IO) {
                     context.dataStore.data
-                        .map { it[InnerTubeCookieKey] }
-                        .distinctUntilChanged()
-                        .collect { cookie ->
+                        .map { it.toPlaybackAuthState() }
+                        .distinctUntilChangedBy { it.cookie to it.accountIndex }
+                        .collectLatest { auth ->
+                            val cookie = auth.cookie
                             try {
                                 val isLoggedIn = hasYouTubeLoginCookie(cookie)
                                 val isInitial = isInitialEmission
@@ -306,10 +310,10 @@ class HomeAccountCoordinator
                                 isInitialEmission = false
 
                                 if (isLoggedIn && !cookie.isNullOrEmpty()) {
-                                    if (!prepareYouTubeAccount(cookie)) {
+                                    if (!prepareYouTubeAccount(auth)) {
                                         clearAccountData()
                                         notifyAuthCleared()
-                                        return@collect
+                                        return@collectLatest
                                     }
 
                                     if (isInitial) {

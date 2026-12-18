@@ -24,7 +24,12 @@ data class SavedAccount(
     val dataSyncId: String,
     val ytmSync: Boolean,
     val selectedYtmPlaylists: String,
-)
+    val accountIndex: Int? = null,
+) {
+    fun matchesSession(cookie: String, index: Int?, channel: String): Boolean =
+        innerTubeCookie == cookie && (accountIndex ?: 0) == (index ?: 0) &&
+            (dataSyncId.isBlank() || channel.isBlank() || dataSyncId == channel)
+}
 
 @Immutable
 data class SavedAccountCollection(

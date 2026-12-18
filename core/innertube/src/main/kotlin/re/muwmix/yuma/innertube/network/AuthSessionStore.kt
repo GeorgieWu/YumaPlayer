@@ -23,6 +23,8 @@ import re.muwmix.yuma.innertube.InnerTube
 import re.muwmix.yuma.innertube.PlayerClient
 import re.muwmix.yuma.innertube.models.AccountChannel
 import re.muwmix.yuma.innertube.models.AccountInfo
+import io.ktor.client.request.get
+import io.ktor.client.request.header
 import re.muwmix.yuma.innertube.models.YouTubeClient
 import re.muwmix.yuma.innertube.models.YouTubeClient.Companion.WEB
 import re.muwmix.yuma.innertube.models.YouTubeClient.Companion.WEB_REMIX
@@ -57,12 +59,20 @@ object AuthSessionStore {
         _historySyncEvent.tryEmit(Unit)
     }
 
+    @Synchronized
+    fun applyRepair(expected: PlaybackAuthState, repaired: PlaybackAuthState): Boolean {
+        if (authState != expected || repaired.cookie != expected.cookie || repaired.accountIndex != expected.accountIndex) return false
+        authState = repaired
+        return true
+    }
+
+    @set:Synchronized
     var authState: PlaybackAuthState
         get() = mutableAuthState.value
         set(value) {
             val normalized = value.normalized()
-            mutableAuthState.value = normalized
             innerTube.applyAuthState(normalized)
+            mutableAuthState.value = normalized
         }
 
     var locale: YouTubeLocale
@@ -203,9 +213,20 @@ object AuthSessionStore {
     suspend fun visitorData(): Result<String> =
         PlayerClient.visitorData()
 
-    suspend fun accountInfo(): Result<AccountInfo> =
+    suspend fun accountSessionIndex(state: PlaybackAuthState): Int? {
+        if (!state.hasLoginCookie) return null
+        return innerTube.http.client.config { followRedirects = false }.use { client ->
+            val page = client.get(YouTubeClient.REFERER_YOUTUBE_MUSIC) {
+                header("Cookie", state.cookie)
+                header("User-Agent", YouTubeClient.USER_AGENT_WEB_REMIX)
+            }
+            if (page.status.value == 200) signedInAccountIndex(page.bodyAsText()) else null
+        }
+    }
+
+    suspend fun accountInfo(state: PlaybackAuthState = currentPlaybackAuthState()): Result<AccountInfo> =
         runCatching {
-            val response = innerTube.accountMenu(WEB_REMIX).body<AccountMenuResponse>()
+            val response = innerTube.accountMenu(WEB_REMIX, state).body<AccountMenuResponse>()
             val accountInfo =
                 response.actions
                     .firstOrNull()
@@ -226,34 +247,21 @@ object AuthSessionStore {
                 )
 
             response
-                .objectsNamed("accountItemRenderer")
+                .accountItems()
                 .mapNotNull(::parseAccountChannel)
                 .sortedByDescending(AccountChannel::isSelected)
                 .distinctBy(AccountChannel::dataSyncId)
                 .toList()
         }
 
-    suspend fun accountDataSyncId(): Result<String> =
+    suspend fun accountDataSyncId(state: PlaybackAuthState = currentPlaybackAuthState()): Result<String> =
         runCatching {
             val response =
                 Json.parseToJsonElement(
-                    innerTube.accountChannels(accountSwitcherClient).bodyAsText(),
+                    innerTube.accountChannels(accountSwitcherClient, state).bodyAsText(),
                 )
 
-            response.findMainAppWebDataSyncId()
-                ?: response
-                    .objectsNamed("accountItemRenderer")
-                    .mapNotNull { renderer ->
-                        val isDisabled = renderer.booleanValue("isDisabled") ?: false
-                        val hasChannel = renderer.booleanValue("hasChannel") ?: true
-                        if (isDisabled || !hasChannel) return@mapNotNull null
-
-                        renderer.parseAccountChannelDataSyncId()?.let { dataSyncId ->
-                            dataSyncId to (renderer.booleanValue("isSelected") ?: false)
-                        }
-                    }.sortedByDescending { (_, isSelected) -> isSelected }
-                    .firstOrNull()
-                    ?.first
+            response.findAccountDataSyncId()
                 ?: throw IllegalStateException("Failed to get YouTube DataSyncId")
         }
 

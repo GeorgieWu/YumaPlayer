@@ -41,7 +41,12 @@ import re.muwmix.yuma.db.MusicDatabase
 import re.muwmix.yuma.db.entities.ArtistEntity
 import re.muwmix.yuma.db.entities.Song
 import re.muwmix.yuma.db.entities.SongEntity
-import re.muwmix.yuma.extensions.div
+import androidx.datastore.preferences.core.Preferences
+import androidx.datastore.preferences.core.PreferencesFileSerializer
+import re.muwmix.yuma.constants.LoginPoTokenKey
+import re.muwmix.yuma.constants.YouTubeAccountIndexKey
+import re.muwmix.yuma.constants.InnerTubeCookieKey
+import re.muwmix.yuma.constants.SavedAccountsKey
 import re.muwmix.yuma.extensions.zipInputStream
 import re.muwmix.yuma.extensions.zipOutputStream
 import re.muwmix.yuma.playback.MusicService
@@ -54,7 +59,9 @@ import org.json.JSONException
 import org.json.JSONObject
 import org.xmlpull.v1.XmlPullParser
 import java.io.FileInputStream
-import java.io.FileOutputStream
+import java.io.File
+import java.nio.file.Files
+import re.muwmix.yuma.db.DatabaseReplacement
 import java.io.InputStreamReader
 import java.io.PushbackReader
 import java.io.Reader
@@ -204,7 +211,7 @@ class BackupRestoreViewModel
                     val includeSettings = BackupCategory.SETTINGS in categories
                     val includeAccount = BackupCategory.ACCOUNT in categories
                     val includeLibrary = BackupCategory.LIBRARY in categories
-                    val settingsExcludedKeys = if (includeAccount) emptySet() else ACCOUNT_PREF_KEYS
+                    val settingsExcludedKeys = if (includeAccount) setOf(LoginPoTokenKey.name) else ACCOUNT_PREF_KEYS
                     val spotifyCredential =
                         if (includeAccount) {
                             SpotifySessionVault(context).loadCredential()
@@ -334,11 +341,12 @@ class BackupRestoreViewModel
         ) {
             viewModelScope.launch(Dispatchers.IO) {
                 val title = context.getString(R.string.restore_in_progress)
+                var staging: File? = null
                 try {
                     val includeSettings = BackupCategory.SETTINGS in categories
                     val includeAccount = BackupCategory.ACCOUNT in categories
                     val includeLibrary = BackupCategory.LIBRARY in categories
-                    val settingsExcludedKeys = if (includeAccount) emptySet() else ACCOUNT_PREF_KEYS
+                    val settingsExcludedKeys = if (includeAccount) setOf(LoginPoTokenKey.name) else ACCOUNT_PREF_KEYS
                     emitProgress(
                         title = title,
                         step = context.getString(R.string.restore_step_verifying),
@@ -347,31 +355,37 @@ class BackupRestoreViewModel
                     )
 
                     val entryNames = ArrayList<String>()
-                    var hasDb = false
+                    val live = context.getDatabasePath(InternalDatabase.DB_NAME)
+                    if (includeLibrary) staging = Files.createTempDirectory(live.parentFile!!.toPath(), "restore-").toFile()
+                    val databaseFiles = setOf(live.name, live.name + "-wal", live.name + "-journal")
                     context.applicationContext.contentResolver.openInputStream(uri)?.use { stream ->
                         stream.zipInputStream().use { zip ->
                             var entry = zip.nextEntry
                             while (entry != null) {
                                 entryNames.add(entry.name)
-                                if (entry.name == InternalDatabase.DB_NAME) hasDb = true
+                                if (includeLibrary && entry.name in databaseFiles) {
+                                    val file = File(checkNotNull(staging), entry.name)
+                                    check(file.createNewFile()) { context.getString(R.string.restore_invalid_file) }
+                                    file.outputStream().use { zip.copyTo(it) }
+                                }
                                 entry = zip.nextEntry
                             }
                         }
                     }
-                    if (includeLibrary && !hasDb) throw IllegalStateException("Backup missing database")
+                    val candidate = staging?.resolve(live.name)
+                    if (candidate != null) {
+                        check(candidate.isFile) { context.getString(R.string.restore_missing_content) }
+                        try {
+                            InternalDatabase.validateRestore(context, candidate)
+                        } catch (error: Exception) {
+                            throw IllegalStateException(context.getString(R.string.restore_corrupted), error)
+                        }
+                    }
 
                     val restoreEntries =
                         entryNames.filter { name ->
                             (includeSettings && (name == SETTINGS_XML_FILENAME || name == SETTINGS_FILENAME)) ||
-                                (includeAccount && name == SPOTIFY_CREDENTIAL_FILENAME) ||
-                                (
-                                    includeLibrary && (
-                                        name == InternalDatabase.DB_NAME ||
-                                            name == "${InternalDatabase.DB_NAME}-wal" ||
-                                            name == "${InternalDatabase.DB_NAME}-shm" ||
-                                            name == "${InternalDatabase.DB_NAME}-journal"
-                                    )
-                                )
+                                (includeAccount && name == SPOTIFY_CREDENTIAL_FILENAME)
                         }
 
                     val totalUnits = 1 + (if (includeLibrary) 1 else 0) + restoreEntries.size
@@ -387,15 +401,6 @@ class BackupRestoreViewModel
                     }
 
                     completedUnits++
-                    if (includeLibrary) {
-                        emit(context.getString(R.string.restore_step_stopping_playback), indeterminate = true)
-                        runCatching { context.stopService(Intent(context, MusicService::class.java)) }
-                        runCatching { database.awaitIdle() }
-                        runCatching { database.checkpoint() }
-                        runCatching { database.close() }
-                        completedUnits++
-                    }
-
                     var restoredSpotifyCredential = false
                     context.applicationContext.contentResolver.openInputStream(uri)?.use { stream ->
                         stream.zipInputStream().use { zip ->
@@ -414,10 +419,17 @@ class BackupRestoreViewModel
 
                                     SETTINGS_FILENAME -> {
                                         emit(context.getString(R.string.restore_step_restoring_settings), indeterminate = true)
-                                        val settingsDir = context.filesDir / "datastore"
-                                        if (!settingsDir.exists()) settingsDir.mkdirs()
-                                        (settingsDir / SETTINGS_FILENAME).outputStream().use { out ->
-                                            zip.copyTo(out)
+                                        val values = PreferencesFileSerializer.readFrom(zip).asMap()
+                                        context.dataStore.edit { prefs ->
+                                            if (includeAccount && InnerTubeCookieKey in values) {
+                                                prefs.remove(YouTubeAccountIndexKey)
+                                                prefs.remove(LoginPoTokenKey)
+                                            }
+                                            for ((key, value) in values) {
+                                                if (key.name in settingsExcludedKeys) continue
+                                                @Suppress("UNCHECKED_CAST")
+                                                prefs[key as Preferences.Key<Any>] = value
+                                            }
                                         }
                                     }
 
@@ -428,25 +440,19 @@ class BackupRestoreViewModel
                                         }
                                     }
 
-                                    InternalDatabase.DB_NAME,
-                                    "${InternalDatabase.DB_NAME}-wal",
-                                    "${InternalDatabase.DB_NAME}-shm",
-                                    "${InternalDatabase.DB_NAME}-journal",
-                                    -> {
-                                        emit(context.getString(R.string.restore_step_restoring_file, name), indeterminate = true)
-                                        val dbFile = context.getDatabasePath(name)
-                                        if (dbFile.exists()) {
-                                            dbFile.delete()
-                                        }
-                                        FileOutputStream(dbFile).use { out ->
-                                            zip.copyTo(out)
-                                        }
-                                    }
                                 }
                                 completedUnits++
                                 entry = zip.nextEntry
                             }
                         }
+                    }
+
+                    if (candidate != null) {
+                        emit(context.getString(R.string.restore_step_stopping_playback), indeterminate = true)
+                        context.stopService(Intent(context, MusicService::class.java))
+                        database.awaitIdle()
+                        database.checkpoint()
+                        DatabaseReplacement(live).stage(candidate)
                     }
 
                     if (restoredSpotifyCredential) {
@@ -475,6 +481,8 @@ class BackupRestoreViewModel
                     } catch (_: Exception) {
                     }
 
+                    staging?.deleteRecursively()
+                    staging = null
                     _backupRestoreProgress.value = null
                     context.startActivity(Intent(context, MainActivity::class.java))
                     exitProcess(0)
@@ -484,6 +492,7 @@ class BackupRestoreViewModel
                         Toast.makeText(context, e.message ?: context.getString(R.string.restore_failed), Toast.LENGTH_LONG).show()
                     }
                 } finally {
+                    staging?.deleteRecursively()
                     _backupRestoreProgress.value = null
                 }
             }
@@ -688,6 +697,10 @@ class BackupRestoreViewModel
             }
 
             context.dataStore.edit { prefs ->
+                if (InnerTubeCookieKey.name in strings) {
+                    prefs.remove(YouTubeAccountIndexKey)
+                    prefs.remove(LoginPoTokenKey)
+                }
                 booleans.forEach { (k, v) -> prefs[booleanPreferencesKey(k)] = v }
                 ints.forEach { (k, v) -> prefs[intPreferencesKey(k)] = v }
                 longs.forEach { (k, v) -> prefs[longPreferencesKey(k)] = v }
@@ -871,7 +884,7 @@ class BackupRestoreViewModel
                         val categories = mutableSetOf<BackupCategory>()
                         val hasSettings = SETTINGS_XML_FILENAME in entryNames || SETTINGS_FILENAME in entryNames
                         val hasAccount = SPOTIFY_CREDENTIAL_FILENAME in entryNames
-                        val hasDb = entryNames.any { it.startsWith(InternalDatabase.DB_NAME) }
+                        val hasDb = InternalDatabase.DB_NAME in entryNames
                         if (hasSettings) {
                             categories.add(BackupCategory.SETTINGS)
                             categories.add(BackupCategory.ACCOUNT)
@@ -916,6 +929,9 @@ class BackupRestoreViewModel
                     "innerTubeCookie",
                     "visitorData",
                     "dataSyncId",
+                    YouTubeAccountIndexKey.name,
+                    LoginPoTokenKey.name,
+                    SavedAccountsKey.name,
                     "poToken",
                     "poTokenGvs",
                     "poTokenPlayer",

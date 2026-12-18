@@ -13,7 +13,7 @@ import org.json.JSONObject
 internal class QuickJsHttpTransport(
     private val httpClient: OkHttpClient,
 ) {
-    fun executeFetch(reqJson: String, fetchBase: String): String {
+    suspend fun executeFetch(reqJson: String, fetchBase: String, budget: FetchBudget): String {
         val reqObj = JSONObject(reqJson)
         var url = reqObj.optString("url")
         if (!url.startsWith("http://", ignoreCase = true) && !url.startsWith("https://", ignoreCase = true) && fetchBase.isNotEmpty()) {
@@ -46,7 +46,9 @@ internal class QuickJsHttpTransport(
             else -> reqBuilder.get()
         }
 
-        return httpClient.newCall(reqBuilder.build()).execute().use { resp ->
+        val request = reqBuilder.removeHeader("Proxy-Authorization").build()
+        budget.charge("$method ${request.url}")
+        return httpClient.readAddon(request) { resp ->
             val out = JSONObject()
             out.put("status", resp.code)
             out.put("ok", resp.isSuccessful)

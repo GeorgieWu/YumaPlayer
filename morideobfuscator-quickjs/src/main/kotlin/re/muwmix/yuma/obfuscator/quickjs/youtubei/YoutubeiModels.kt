@@ -52,6 +52,7 @@ data class YoutubeiStreamRequest(
     val language: String = "en",
     val location: String = "US",
     val timezone: String = "UTC",
+    val accountIndex: Int? = null,
 )
 
 data class YoutubeiResolvedStream(

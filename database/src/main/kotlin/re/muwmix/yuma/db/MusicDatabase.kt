@@ -437,16 +437,14 @@ abstract class InternalDatabase : RoomDatabase() {
     companion object {
         const val DB_NAME = "song.db"
 
-        fun newInstance(context: Context): MusicDatabase {
+        private fun builder(context: Context, name: String): RoomDatabase.Builder<InternalDatabase> {
             val universalMigrations =
                 (2 until CURRENT_VERSION)
                     .filter { it !in 33..35 && it != 38 }
                     .map { from -> UniversalMigration(context, from, CURRENT_VERSION) }
                     .toTypedArray()
 
-            fun build(): InternalDatabase =
-                Room
-                    .databaseBuilder(context, InternalDatabase::class.java, DB_NAME)
+            return Room.databaseBuilder(context, InternalDatabase::class.java, name)
                     .addMigrations(
                         MIGRATION_1_2,
                         MIGRATION_33_34,
@@ -454,7 +452,34 @@ abstract class InternalDatabase : RoomDatabase() {
                         MIGRATION_35_36,
                         MIGRATION_38_39,
                         *universalMigrations,
-                    ).addCallback(DatabaseCallback())
+                    )
+        }
+
+        // Validate and migrate the staging file with the same migrations but never allow a destructive fallback.
+        fun validateRestore(context: Context, file: java.io.File) {
+            require(file.isFile && file.length() > 0)
+            SQLiteDatabase.openDatabase(file.path, null, SQLiteDatabase.OPEN_READWRITE).use { sqlite ->
+                require(sqlite.version in 1..CURRENT_VERSION && sqlite.isDatabaseIntegrityOk)
+                sqlite.rawQuery("SELECT id FROM song LIMIT 1", null).use { it.moveToFirst() }
+            }
+            val candidate = builder(context, file.absolutePath)
+                .setJournalMode(JournalMode.TRUNCATE).build()
+            try {
+                val db = candidate.openHelper.writableDatabase
+                db.query("PRAGMA quick_check").use { check(it.moveToFirst() && it.getString(0) == "ok") }
+                db.query("PRAGMA journal_mode=DELETE").use {
+                    check(it.moveToFirst() && it.getString(0).equals("delete", true))
+                }
+            } finally {
+                candidate.close()
+            }
+            java.io.FileOutputStream(file, true).use { it.fd.sync() }
+        }
+
+        fun newInstance(context: Context): MusicDatabase {
+            fun build(): InternalDatabase =
+                builder(context, DB_NAME)
+                    .addCallback(DatabaseCallback())
                     .fallbackToDestructiveMigration()
                     .fallbackToDestructiveMigrationOnDowngrade()
                     .setJournalMode(JournalMode.WRITE_AHEAD_LOGGING)
@@ -474,6 +499,17 @@ abstract class InternalDatabase : RoomDatabase() {
                     msg.contains("room openhelper verification failed")
             }
 
+            val restored = DatabaseReplacement(context.getDatabasePath(DB_NAME)).install {
+                val candidate = build()
+                try {
+                    candidate.openHelper.writableDatabase
+                    candidate
+                } catch (e: Exception) {
+                    candidate.close()
+                    throw e
+                }
+            }
+            if (restored != null) return MusicDatabase(delegate = restored)
             var db = build()
             try {
                 db.openHelper.writableDatabase

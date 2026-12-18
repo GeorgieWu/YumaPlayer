@@ -7,6 +7,16 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class LrcParserTest {
+    @Test
+    fun sameTimestampBlanksNeverReplaceVocalsOrTranslation() {
+        for (lines in listOf(listOf("", "one", "two"), listOf("one", "", "two", ""))) {
+            val lyrics = lines.joinToString("\n") { "[00:01.00]$it" } + "\n[00:02.00]"
+            val result = LrcParser.parseLyrics(lyrics)
+            assertEquals(listOf("one", ""), result.map { it.text })
+            assertEquals("two", result.first().providerTranslationText)
+        }
+    }
+
 
     @Test
     fun `parseLyrics parses LRC line-synced lyrics`() {

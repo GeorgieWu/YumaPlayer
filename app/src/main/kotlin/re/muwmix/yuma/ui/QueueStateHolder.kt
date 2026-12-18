@@ -11,7 +11,7 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.launch
@@ -36,17 +36,13 @@ class QueueStateHolder(
             connectionFlow
                 .flatMapLatest { connection ->
                     if (connection != null) {
-                        combine(
-                            connection.queueWindows,
-                            connection.currentWindowIndex,
-                            connection.queueTitle,
-                            connection.queueOriginRoute,
-                        ) { windows, index, title, originRoute ->
+                        connection.queueSnapshot.map { snapshot ->
+                            val windows = snapshot.windows
                             QueueUiState(
                                 queueWindows = windows,
-                                currentWindowIndex = index,
-                                title = title,
-                                originRoute = originRoute,
+                                currentWindowIndex = snapshot.currentWindowIndex,
+                                title = snapshot.title,
+                                originRoute = snapshot.originRoute,
                                 songCount = windows.size,
                                 queueDurationMs = windows.sumOf { (it.mediaItem.metadata?.duration ?: 0).toLong() } * 1000L,
                             )

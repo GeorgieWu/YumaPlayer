@@ -50,6 +50,9 @@ object YouTube : YouTubeSearchFacade by SearchClient, YouTubePlayerFacade by Pla
 
     fun notifyHistorySynced() = AuthSessionStore.notifyHistorySynced()
 
+    fun applyPlaybackAuthRepair(expected: PlaybackAuthState, repaired: PlaybackAuthState): Boolean =
+        AuthSessionStore.applyRepair(expected, repaired)
+
     var authState: PlaybackAuthState
         get() = AuthSessionStore.authState; set(value) { AuthSessionStore.authState = value }
     var locale: YouTubeLocale
@@ -192,9 +195,12 @@ object YouTube : YouTubeSearchFacade by SearchClient, YouTubePlayerFacade by Pla
     suspend fun deletePlaylist(playlistId: String) = PlaylistClient.deletePlaylist(playlistId)
 
     // Account operations
+    suspend fun accountSessionIndex(state: PlaybackAuthState): Int? = AuthSessionStore.accountSessionIndex(state)
     suspend fun accountInfo(): Result<AccountInfo> = AuthSessionStore.accountInfo()
+    suspend fun accountInfo(state: PlaybackAuthState): Result<AccountInfo> = AuthSessionStore.accountInfo(state)
     suspend fun accountChannels(): Result<List<AccountChannel>> = AuthSessionStore.accountChannels()
     suspend fun accountDataSyncId(): Result<String> = AuthSessionStore.accountDataSyncId()
+    suspend fun accountDataSyncId(state: PlaybackAuthState): Result<String> = AuthSessionStore.accountDataSyncId(state)
     suspend fun accountBanner(channelHandle: String): Result<String?> = AuthSessionStore.accountBanner(channelHandle)
 
     typealias SearchFilter = re.muwmix.yuma.innertube.SearchFilter

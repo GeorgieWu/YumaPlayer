@@ -123,11 +123,16 @@ class PlayerConnection(
             else database.formatForSource(target.first, target.second)
         }
 
-    val queueTitle = MutableStateFlow<String?>(null)
-    val queueOriginRoute = MutableStateFlow<String?>(null)
-    val queueWindows = MutableStateFlow<List<Timeline.Window>>(emptyList())
-    val currentMediaItemIndex = MutableStateFlow(-1)
-    val currentWindowIndex = MutableStateFlow(-1)
+    data class QueueSnapshot(
+        val windows: List<Timeline.Window> = emptyList(),
+        val currentWindowIndex: Int = -1,
+        val mediaIndex: Int = -1,
+        val title: String? = null,
+        val originRoute: String? = null,
+    )
+
+    private val snapshot = MutableStateFlow(QueueSnapshot())
+    val queueSnapshot: kotlinx.coroutines.flow.StateFlow<QueueSnapshot> = snapshot
 
     val shuffleModeEnabled = MutableStateFlow(false)
     val repeatMode = MutableStateFlow(REPEAT_MODE_OFF)
@@ -150,12 +155,7 @@ class PlayerConnection(
         playbackState.value = player.playbackState
         playWhenReady.value = player.playWhenReady
         playbackParameters.value = player.playbackParameters
-        queueTitle.value = service.queueTitle
-        queueOriginRoute.value = service.queueOriginRoute
-        queueWindows.value = player.getQueueWindows()
-        currentWindowIndex.value = player.getCurrentQueueIndex()
-        currentMediaItemIndex.value = player.currentMediaItemIndex
-        shuffleModeEnabled.value = player.shuffleModeEnabled
+        publishQueue()
         repeatMode.value = player.repeatMode
         if (player.mediaItemCount > 0 && service.currentMediaMetadata.value == null) {
             service.currentMediaMetadata.value = player.currentMetadata
@@ -327,31 +327,24 @@ class PlayerConnection(
         this.playbackParameters.value = playbackParameters
     }
 
-    override fun onMediaItemTransition(
-        mediaItem: MediaItem?,
-        reason: Int,
-    ) {
-        currentMediaItemIndex.value = player.currentMediaItemIndex
-        currentWindowIndex.value = player.getCurrentQueueIndex()
-        updateCanSkipPreviousAndNext()
+    override fun onEvents(player: Player, events: Player.Events) {
+        if (events.containsAny(
+                Player.EVENT_TIMELINE_CHANGED,
+                Player.EVENT_MEDIA_ITEM_TRANSITION,
+                Player.EVENT_SHUFFLE_MODE_ENABLED_CHANGED,
+                Player.EVENT_AVAILABLE_COMMANDS_CHANGED,
+            )
+        ) publishQueue()
     }
 
-    override fun onTimelineChanged(
-        timeline: Timeline,
-        reason: Int,
-    ) {
-        queueWindows.value = player.getQueueWindows()
-        queueTitle.value = service.queueTitle
-        queueOriginRoute.value = service.queueOriginRoute
-        currentMediaItemIndex.value = player.currentMediaItemIndex
-        currentWindowIndex.value = player.getCurrentQueueIndex()
-        updateCanSkipPreviousAndNext()
-    }
-
-    override fun onShuffleModeEnabledChanged(enabled: Boolean) {
-        shuffleModeEnabled.value = enabled
-        queueWindows.value = player.getQueueWindows()
-        currentWindowIndex.value = player.getCurrentQueueIndex()
+    private fun publishQueue() {
+        val windows = player.getQueueWindows()
+        snapshot.value = QueueSnapshot(
+            windows, player.getCurrentQueueIndex(),
+            if (windows.isEmpty()) -1 else player.currentMediaItemIndex,
+            service.queueTitle, service.queueOriginRoute,
+        )
+        shuffleModeEnabled.value = player.shuffleModeEnabled
         updateCanSkipPreviousAndNext()
     }
 

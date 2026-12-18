@@ -123,7 +123,17 @@ internal fun evaluateKeyCache(
     downloadCache: Cache,
     contentLength: Long,
 ): KeyCacheResult {
-    val spans = playerCache.getCachedSpans(key).toList() + downloadCache.getCachedSpans(key).toList()
+    val playerLength = playerCache.getContentMetadata(key).get(ContentMetadata.KEY_CONTENT_LENGTH, -1L)
+    val downloadLength = downloadCache.getContentMetadata(key).get(ContentMetadata.KEY_CONTENT_LENGTH, -1L)
+    val playerSpans = playerCache.getCachedSpans(key)
+    val downloadSpans = downloadCache.getCachedSpans(key)
+    if (playerLength > 0 && downloadLength > 0 && playerLength != downloadLength) {
+        return KeyCacheResult(
+            playerSpans.sumOf { it.length } + downloadSpans.sumOf { it.length },
+            playerCache.isCached(key, 0, playerLength) || downloadCache.isCached(key, 0, downloadLength),
+        )
+    }
+    val spans = playerSpans.toList() + downloadSpans.toList()
     val merged = mergeSpans(spans)
     val cachedBytes = merged.sumOf { it.end - it.start }
 

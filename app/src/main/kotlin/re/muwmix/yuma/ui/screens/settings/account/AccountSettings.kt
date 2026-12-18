@@ -101,7 +101,7 @@ fun AccountSettings(
             accountImageUrl = accountImageUrl,
             isLoggedIn = session.isLoggedIn,
             savedAccounts = session.savedAccounts,
-            activeInnerTubeCookie = session.innerTubeCookie,
+            activeSavedAccountId = session.activeSavedAccountId,
             activeDataSyncId = session.dataSyncId,
             accountChannelsState = accountChannelsState,
             extractedColorHex = accountUiState.extractedColorHex,
@@ -147,7 +147,7 @@ fun AccountSettings(
             onRetryAccountChannels = actions.retryAccountChannels,
             onRemoveAccount = actions.removeAccount,
             onAddAnotherAccount = {
-                val isSaved = session.savedAccounts.accounts.any { it.innerTubeCookie == session.innerTubeCookie }
+                val isSaved = session.activeSavedAccountId != null
                 if (session.isLoggedIn && !isSaved) modals.openUnsavedAccountDialog() else navController.navigate(buildLoginRoute())
             },
             onUseLoginForBrowseChange = session.onUseLoginForBrowseChange,
@@ -191,7 +191,7 @@ fun AccountSettings(
             },
             onRetryAccountChannels = uiActions.onRetryAccountChannels,
             savedAccounts = uiState.savedAccounts,
-            activeInnerTubeCookie = uiState.activeInnerTubeCookie,
+            activeSavedAccountId = uiState.activeSavedAccountId,
             onRemoveAccount = uiActions.onRemoveAccount,
             onSwitchAccount = { account ->
                 modals.dismissAccountMenu()

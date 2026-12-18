@@ -28,7 +28,7 @@ object PlaybackAuthCoordinator {
                 reason = "all stream clients failed",
             )
         if (refreshedAuthState.fingerprint != authState.fingerprint) {
-            YouTube.authState = refreshedAuthState
+            if (!YouTube.applyPlaybackAuthRepair(authState, refreshedAuthState)) return
         }
         StreamUrlCache.clearPlaybackAuthCaches()
     }
@@ -105,7 +105,7 @@ object PlaybackAuthCoordinator {
         }
 
         if (repairedAuthState.fingerprint != authState.fingerprint) {
-            YouTube.authState = repairedAuthState
+            if (!YouTube.applyPlaybackAuthRepair(authState, repairedAuthState)) return YouTube.currentPlaybackAuthState()
             StreamUrlCache.clearPlaybackAuthCaches()
         }
 

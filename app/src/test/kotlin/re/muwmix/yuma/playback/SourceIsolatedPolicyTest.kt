@@ -149,11 +149,13 @@ class SourceIsolatedPolicyTest {
 
     @Test
     fun testFlacYtFlacKeepsIndependentUrlContentLengthFormatEntityIds() {
-        val savedFormats = mutableListOf<FormatEntity>()
+        val savedFormats = java.util.concurrent.CopyOnWriteArrayList<FormatEntity>()
+        val savedFirst = java.util.concurrent.CountDownLatch(1)
         val handleDbBlock: (MusicDatabase.() -> Unit) -> Unit = { block ->
             val dbScope = mockk<MusicDatabase>(relaxed = true)
             every { dbScope.upsert(any<FormatEntity>()) } answers {
                 savedFormats.add(firstArg())
+                savedFirst.countDown()
             }
             dbScope.block()
         }
@@ -173,6 +175,7 @@ class SourceIsolatedPolicyTest {
             streamUrl = flacStream,
         )
         assertEquals(flacStreamCacheKey(mediaId), flacSpec.key)
+        assertTrue(savedFirst.await(5, java.util.concurrent.TimeUnit.SECONDS))
         val savedFlac = savedFormats.lastOrNull { it.id.endsWith(PlaybackSource.FLAC.name) }
         assertNotNull(savedFlac)
         assertEquals("${mediaId}_FLAC", savedFlac?.id)

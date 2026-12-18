@@ -74,6 +74,7 @@ class QueueBackwardPagingTest {
             mockk {
                 every { currentQueue } answers { this@QueueBackwardPagingTest.currentQueue }
                 every { isInitializingQueue } returns false
+                every { database } returns mockk(relaxed = true)
                 every { dataStore } returns mockk<DataStore<Preferences>>(relaxed = true)
                 every { setPreviousQueueLoading(any()) } just Runs
             }
