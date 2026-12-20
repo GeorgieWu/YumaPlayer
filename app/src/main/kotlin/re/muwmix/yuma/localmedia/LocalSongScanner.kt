@@ -193,6 +193,8 @@ class LocalSongScanner
                             date = existingSong?.date,
                             dateModified = track.dateModified ?: existingSong?.dateModified,
                             liked = existingSong?.liked ?: false,
+                            likedYtm = existingSong?.likedYtm ?: false,
+                            likedSpotify = existingSong?.likedSpotify ?: false,
                             likedDate = existingSong?.likedDate,
                             totalPlayTime = existingSong?.totalPlayTime ?: 0L,
                             inLibrary = null,

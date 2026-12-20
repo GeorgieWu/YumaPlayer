@@ -532,6 +532,8 @@
     <string name="disable_blur_desc">Disable blur effects throughout the app</string>
     <string name="blur_nav_bar">Interface blur</string>
     <string name="blur_nav_bar_desc">Apply real-time blur behind floating navigation bar, search and panels</string>
+    <string name="transition_blur">Transition blur</string>
+    <string name="transition_blur_desc">Soft blur on receding screens during navigation</string>
     <string name="blur_radius">Blur intensity</string>
     <string name="blur_radius_desc">Adjust the background blur intensity of floating panels</string>
     <string name="disable_animations">Disable animations</string>
@@ -600,6 +602,7 @@
     <string name="playback_requires_youtube_music_confirmation">Confirm playback in YouTube Music, then return to Yuma.</string>
     <string name="playback_login_refresh_required">Refresh YouTube Music login</string>
     <string name="playback_requires_youtube_music_login_refresh">Refresh your YouTube Music login, then return to Yuma.</string>
+    <string name="track_skipped_no_match">No YouTube match found</string>
     <string name="could_not_open_youtube_music">Could not open YouTube Music</string>
     <string name="playback_error_code">Code</string>
     <string name="playback_error_http">HTTP</string>
@@ -1097,6 +1100,11 @@
     <string name="full_player_tutorial_more_desc">Tap here to open player options and visual effects</string>
     <string name="full_player_tutorial_visuals_title">Interface &amp; Visuals</string>
     <string name="full_player_tutorial_visuals_desc">Adjust blur, glow, and background styles here</string>
+    <string name="full_player_tutorial_skip">Skip</string>
+    <string name="full_player_tutorial_lyrics_title">Swipe up on the left</string>
+    <string name="full_player_tutorial_lyrics_desc">Swipe up on the left side to open lyrics</string>
+    <string name="full_player_tutorial_queue_title">Swipe up on the right</string>
+    <string name="full_player_tutorial_queue_desc">Swipe up on the right side to open the queue</string>
     <string name="you_might_like">You might like</string>
     <string name="refresh_suggestions">Refresh suggestions</string>
     <string name="you_might_like_source">Playlist recommendation source</string>
@@ -1258,7 +1266,7 @@
 
     <string name="spotify_integration">Spotify</string>
     <string name="spotify_sync_likes">Sync Spotify Likes</string>
-    <string name="spotify_sync_likes_desc">Mirror liked tracks to your Spotify library</string>
+    <string name="spotify_sync_likes_desc">Mirror liked tracks to your Spotify library. YouTube Music sync is controlled separately.</string>
     <string name="spotify_sync_likes_disabled_hint">Enable \"Sync Spotify Likes\" in Settings to save likes to Spotify</string>
     <string name="spotify_sp_dc">sp_dc</string>
     <string name="spotify_login_via_token">Login via token</string>
@@ -1716,6 +1724,19 @@
     <string name="secondary_color_style">Secondary</string>
     <string name="enable_swipe_thumbnail">Enable swipe to change song</string>
     <string name="swipe_song_to_add">Swipe song to the left to add it to the queue or to the right to play it next</string>
+    <string name="swipe_right_action">Right swipe action</string>
+    <string name="swipe_left_action">Left swipe action</string>
+    <string name="swipe_action_play_next_short">Next</string>
+    <string name="swipe_action_queue_short">Queue</string>
+    <string name="swipe_action_playlist_short">Playlist</string>
+    <string name="swipe_action_like_short">Like</string>
+    <string name="swipe_action_unlike_short">Unlike</string>
+    <string name="swipe_action_download_short">Save</string>
+    <string name="swipe_action_remove_download_short">Remove</string>
+    <string name="playing_next">Playing next</string>
+    <string name="playing_next_format">Playing next: %1$s</string>
+    <string name="added_to_queue">Added to queue</string>
+    <string name="added_to_queue_format">Added to queue: %1$s</string>
     <string name="lyrics_click_change">Change lyrics on click</string>
     <string name="lyrics_auto_scroll">Auto scroll lyrics</string>
     <string name="lyrics_text_size">Lyrics text size</string>
@@ -1730,6 +1751,7 @@
     <string name="quick_picks_display_mode_hero">Carousel</string>
     <string name="quick_picks_display_mode_card">Card</string>
     <string name="quick_picks_display_mode_list">List</string>
+    <string name="quick_picks_hero_roll_eyebrow">Gacha</string>
     <string name="quick_picks_hero_roll_title">Pick a track</string>
     <string name="quick_picks_hero_roll_action">Roll</string>
     <string name="quick_picks_hero_rolling">Choosing…</string>
@@ -2230,6 +2252,8 @@
     <string name="monochrome_relay_add">Add relay</string>
     <string name="monochrome_relay_remove">Remove relay</string>
     <string name="monochrome_no_relays">No custom relays configured</string>
+    <string name="monochrome_captcha_title">Verify connection</string>
+    <string name="monochrome_captcha_subtitle">Complete the check below to continue lossless playback.</string>
     <string name="qobuz_config_title">Qobuz</string>
     <string name="qobuz_config_subtitle">Configure Qobuz API credentials and user auth token pool.</string>
     <string name="qobuz_enable">Enable Qobuz</string>

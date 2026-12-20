@@ -21,7 +21,7 @@ fun SplashEngine.spawnParticles(w: Float, h: Float, d: Float) {
     val activeMembers = SplashConfig.getSlotCount(shape).coerceIn(12, SplashEngine.MAX_MEMBERS)
 
     for (i in 0 until activeMembers) {
-        val r = SplashConfig.Spawn.RING_INNER + Random.nextFloat() * SplashConfig.Spawn.RING_WIDTH
+        val r = (SplashConfig.Spawn.RING_INNER + Random.nextFloat() * SplashConfig.Spawn.RING_WIDTH) * d
         val angle = Random.nextFloat() * (Math.PI.toFloat() * 2f)
         val cosA = cos(angle)
         val sinA = sin(angle)
@@ -34,7 +34,7 @@ fun SplashEngine.spawnParticles(w: Float, h: Float, d: Float) {
         val startVx = cosA * speed - sinA * swirlSpeed
         val startVy = sinA * speed + cosA * swirlSpeed
 
-        val depth = Random.nextFloat()
+        val depth = SplashConfig.Look.Particle.DEPTH_MIN + Random.nextFloat() * SplashConfig.Look.Particle.DEPTH_SPAN
         val seed = Random.nextFloat()
         val isRare = Random.nextFloat() < SplashParticle.wD
         val baseRadius = SplashParticle.baseRadiusFor(depth, seed, isRare)

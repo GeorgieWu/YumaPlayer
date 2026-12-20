@@ -42,12 +42,12 @@ import re.muwmix.yuma.innertube.musicvideo.CounterpartPositionMap
 import re.muwmix.yuma.playback.video.DriveYouTubeVideo
 import re.muwmix.yuma.playback.video.LetterboxStabilizer
 import re.muwmix.yuma.playback.video.VideoFrameSampler
-import re.muwmix.yuma.playback.video.VideoLetterbox
 import re.muwmix.yuma.playback.video.VideoStreams
-import re.muwmix.yuma.playback.video.extractVideoAmbientTones
+import re.muwmix.yuma.playback.video.analyzeVideoFrame
 import re.muwmix.yuma.playback.video.rememberYouTubeVideoSession
 import re.muwmix.yuma.playback.video.videoCropTransform
 import re.muwmix.yuma.ui.player.ambient.LocalAmbientColors
+import re.muwmix.yuma.ui.player.player_0.LocalCanvasGlassState
 import re.muwmix.yuma.ui.utils.LocalGlobalVisibility
 
 private const val SAMPLE_SIZE = 72
@@ -67,6 +67,7 @@ internal fun YouTubeVideoSurface(
     lyricsFractionProvider: () -> Float,
     autoCap: Int,
     modifier: Modifier = Modifier,
+    liveBackgroundEnabled: Boolean = false,
     maxLossProvider: (() -> Float)? = null,
     onAmbient: ((seamLeft: Color, seamRight: Color) -> Unit)? = null,
 ) {
@@ -92,10 +93,22 @@ internal fun YouTubeVideoSurface(
     val stabilizerX = remember(videoId) { LetterboxStabilizer() }
     val stabilizerY = remember(videoId) { LetterboxStabilizer() }
     val ambientColors = LocalAmbientColors.current
+    val canvasGlassState = LocalCanvasGlassState.current
+    DisposableEffect(canvasGlassState) {
+        onDispose { canvasGlassState?.discard() }
+    }
     val lifecycleOwner = LocalLifecycleOwner.current
 
     val isGlobalVisibleState by rememberUpdatedState(LocalGlobalVisibility.current)
     val isPlayingState by rememberUpdatedState(isPlaying)
+    val isLiveBgEnabledState by rememberUpdatedState(liveBackgroundEnabled)
+    val currentOnAmbient by rememberUpdatedState(onAmbient)
+
+    LaunchedEffect(liveBackgroundEnabled) {
+        if (!liveBackgroundEnabled) {
+            ambientColors?.endLive()
+        }
+    }
 
     val isSamplingActive by remember(session, slideOffset) {
         derivedStateOf {
@@ -111,23 +124,23 @@ internal fun YouTubeVideoSurface(
             try {
                 while (isActive) {
                     if (!isSamplingActive) {
-                        if (!isGlobalVisibleState || slideOffset() <= 0.95f) {
+                        if (!isPlayingState || !isGlobalVisibleState || slideOffset() <= 0.95f) {
                             ambientColors?.endLive()
                         }
                         snapshotFlow { isSamplingActive }.first { it }
                     }
                     if (sampler.read(session.frameSurface) && isSamplingActive) {
+                        val collectAmbient = isLiveBgEnabledState || currentOnAmbient != null
                         val (reading, tones) = withContext(Dispatchers.Default) {
                             sampler.bitmap.getPixels(pixels, 0, SAMPLE_SIZE, 0, 0, SAMPLE_SIZE, SAMPLE_SIZE)
-                            val frameReading = VideoLetterbox.analyze(pixels, SAMPLE_SIZE, SAMPLE_SIZE)
-                            val ambient = extractVideoAmbientTones(
+                            analyzeVideoFrame(
                                 pixels = pixels,
                                 width = SAMPLE_SIZE,
                                 height = SAMPLE_SIZE,
                                 insetX = stabilizerX.inset,
                                 insetY = stabilizerY.inset,
+                                collectAmbient = collectAmbient,
                             )
-                            frameReading to ambient
                         }
                         val nowMs = SystemClock.elapsedRealtime()
                         if (stabilizerX.offer(reading.horizontal, nowMs)) {
@@ -140,8 +153,12 @@ internal fun YouTubeVideoSurface(
                                 insetY.animateTo(stabilizerY.inset, tween(CROP_ANIM_MS, easing = FastOutSlowInEasing))
                             }
                         }
-                        ambientColors?.live(listOf(tones.seamLeft, tones.seamRight, tones.deep, tones.accent))
-                        onAmbient?.invoke(tones.seamLeft, tones.seamRight)
+                        if (collectAmbient) {
+                            if (isLiveBgEnabledState) {
+                                ambientColors?.live(listOf(tones.seamLeft, tones.seamRight, tones.deep, tones.accent))
+                            }
+                            currentOnAmbient?.invoke(tones.seamLeft, tones.seamRight)
+                        }
                     }
                     delay(SAMPLE_INTERVAL_MS)
                 }

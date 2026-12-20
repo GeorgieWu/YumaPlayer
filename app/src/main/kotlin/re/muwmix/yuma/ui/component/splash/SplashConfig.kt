@@ -17,21 +17,21 @@ object SplashConfig {
 
     object Timings {
         var DUST_DURATION_MS: Float = 0f
-        var GATHER_BOLT_MS: Float = 850f
-        var GATHER_LOGO_MS: Float = 800f
+        var GATHER_BOLT_MS: Float = 750f
+        var GATHER_LOGO_MS: Float = 750f
         var GATHER_CROSS_MS: Float = 700f
         var GATHER_SHORT_MS: Float = 400f
-        var ERROR_HOLD_MS: Float = 350f
-        var IGNITE_FULL_MS: Float = 420f
-        var IGNITE_SHORT_MS: Float = 120f
+        var ERROR_HOLD_MS: Float = 750f
+        var IGNITE_FULL_MS: Float = 900f
+        var IGNITE_SHORT_MS: Float = 180f
         var BURST_FULL_MS: Float = 420f
         var BURST_SHORT_MS: Float = 280f
         var TRANSIT_MS: Float = 320f
     }
 
     object Spawn {
-        var RING_INNER: Float = 140f
-        var RING_WIDTH: Float = 180f
+        var RING_INNER: Float = 90f
+        var RING_WIDTH: Float = 120f
         var SPEED_BASE: Float = 0.25f
         var SPEED_VAR: Float = 0.35f
         var SWIRL_BASE: Float = 1.4f
@@ -49,7 +49,7 @@ object SplashConfig {
     }
 
     object Physics {
-        var SPRING_K_NORMAL: Float = 0.42f
+        var SPRING_K_NORMAL: Float = 0.24f
         var SPRING_K_TRANSIT: Float = 0.48f
         var DAMPING_FORMING: Float = 0.80f
         var DAMPING_BURST: Float = 0.965f
@@ -62,7 +62,7 @@ object SplashConfig {
         var SPEED_CLAMP_FREE: Float = 9f
 
         var FORM_GATHER: Float = 0.15f
-        var SWIRL_FACTOR: Float = 0.14f
+        var SWIRL_FACTOR: Float = 0f
         var SWIRL_MIN_DIST: Float = 8f
         var BURST_DEPTH_DAMP_FACTOR: Float = 0.018f
         var wD: Float = 0.055f
@@ -74,7 +74,7 @@ object SplashConfig {
         var TD: Float = 3.2f
         var ED: Float = 14f
         var MD: Float = 15f
-        var MAX_STEP: Float = 1.5f
+        var MAX_STEP: Float = 2.0f
     }
 
     object Burst {
@@ -109,8 +109,8 @@ object SplashConfig {
     object Look {
         object Links {
             var LINE_WIDTH_DP: Float = 1.5f
-            var APPEAR_MIN_FORM: Float = 0.45f
-            var APPEAR_RANGE: Float = 0.55f
+            var APPEAR_MIN_FORM: Float = 0.72f
+            var APPEAR_RANGE: Float = 0.28f
             var RAW_ALPHA_FACTOR: Float = 0.72f
             var WAVE_DIST_FACTOR: Float = 0.12f
             var WAVE_BOOST_BIN: Float = 0.4f
@@ -153,6 +153,34 @@ object SplashConfig {
             var PARTICLE_ALPHA: Float = 0.005f
             var STAR_ALPHA: Float = 0.005f
             var FLASH_ALPHA: Float = 0.005f
+        }
+
+        object Particle {
+            var DEPTH_MIN: Float = 0.15f
+            var DEPTH_SPAN: Float = 0.85f
+            var RADIUS_BASE: Float = 1.1f
+            var RADIUS_DEPTH: Float = 3.4f
+            var RADIUS_SEED: Float = 1.5f
+            var RARE_RADIUS_MULT: Float = 1.5f
+            var RADIUS_SCALE: Float = 1.9f
+            var CORE_RADIUS_FACTOR: Float = 0.58f
+
+            var PULSE_BASE: Float = 0.35f
+            var PULSE_SEED: Float = 0.9f
+            var BREATH_BASE: Float = 0.15f
+            var BREATH_PULSE: Float = 0.5f
+            var LUM_BASE: Float = 0.55f
+            var LUM_SEED: Float = 0.55f
+            var RARE_LUM_MULT: Float = 1.55f
+
+            var MEMBER_DEPTH_ALPHA_BASE: Float = 0.46f
+            var MEMBER_DEPTH_ALPHA_SCALE: Float = 0.62f
+            var WAVE_DIST_FACTOR: Float = 0.14f
+            var GLEAM_BOOST_MULT: Float = 1.1f
+            var WAVE_RADIUS_BOOST: Float = 0.75f
+            var HALO_OUTER_BASE: Float = 9.0f
+            var HALO_OUTER_DEPTH: Float = 4.5f
+            var HALO_MID_MULT: Float = 4.5f
         }
     }
 

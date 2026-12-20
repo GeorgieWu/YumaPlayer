@@ -12,11 +12,10 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.contentColorFor
 import androidx.compose.runtime.Composable
@@ -43,12 +42,14 @@ import re.muwmix.yuma.LocalBlurDisabled
 import re.muwmix.yuma.LocalMarqueeEnabled
 import re.muwmix.yuma.LocalPlayerAwareWindowInsets
 import re.muwmix.yuma.LocalSettingsLayout
+import re.muwmix.yuma.LocalTransitionBlurEnabled
 import re.muwmix.yuma.SettingsLayout
 import re.muwmix.yuma.constants.CropThumbnailToSquareKey
 import re.muwmix.yuma.constants.DisableBlurKey
 import re.muwmix.yuma.constants.HomeBackgroundStyle
 import re.muwmix.yuma.constants.SearchSource
 import re.muwmix.yuma.constants.SwipeToSongKey
+import re.muwmix.yuma.constants.TransitionBlurKey
 import re.muwmix.yuma.constants.UpdateChannel
 import re.muwmix.yuma.db.MusicDatabase
 import re.muwmix.yuma.download.DownloadUtil
@@ -58,8 +59,6 @@ import re.muwmix.yuma.home.effects.ScreenBackground
 import re.muwmix.yuma.playback.PlayerConnection
 import re.muwmix.yuma.playback.video.YouTubeVideoModeState
 import re.muwmix.yuma.ui.PlayerViewModel
-import re.muwmix.yuma.ui.component.BottomSheetPageState
-import re.muwmix.yuma.ui.component.LocalBottomSheetPageState
 import re.muwmix.yuma.ui.component.LocalMenuState
 import re.muwmix.yuma.ui.component.LocalYumaPopupSheetHost
 import re.muwmix.yuma.ui.component.MenuState
@@ -97,7 +96,9 @@ import re.muwmix.yuma.ui.theme.rememberScrollCurveViewport
 import re.muwmix.yuma.ui.theme.scrollCurveViewport
 import re.muwmix.yuma.ui.utils.LocalAppContentObscured
 import re.muwmix.yuma.ui.utils.LocalGlobalVisibility
+import re.muwmix.yuma.ui.utils.LocalPlayerBackdropAlpha
 import re.muwmix.yuma.ui.utils.LocalPlayerIsExpanded
+import re.muwmix.yuma.ui.utils.homeBackdropFadeAlpha
 import re.muwmix.yuma.utils.SyncUtils
 
 @Composable
@@ -110,7 +111,6 @@ fun ScaffoldShell(
     playerConnection: PlayerConnection?,
     systemBarController: SystemBarController,
     playerViewModel: PlayerViewModel,
-    bottomSheetPageState: BottomSheetPageState,
     menuState: MenuState,
     updateChannel: UpdateChannel,
     isHomeScreenVisible: Boolean,
@@ -162,6 +162,12 @@ fun ScaffoldShell(
         val isAppContentObscuredState = remember(playerExpansionFraction) {
             derivedStateOf { playerExpansionFraction() >= 0.99f }
         }
+        val homeBackdropAlphaProvider: () -> Float = remember(playerExpansionFraction, disableAnimations) {
+            {
+                val playerProgress = if (disableAnimations) 0f else playerExpansionFraction().coerceIn(0f, 1f)
+                homeBackdropFadeAlpha(playerProgress)
+            }
+        }
 
         // Keep WebView out of background capture until its exit transition has finished.
         val visibleEntries by navController.visibleEntries.collectAsStateWithLifecycle()
@@ -169,6 +175,7 @@ fun ScaffoldShell(
             visibleEntries.any { it.destination.route?.substringBefore('?') == LOGIN_ROUTE }
         val scaffoldGlassState = rememberScaffoldGlassState(blurNavBar = appState.blurNavBar && !loginVisible)
         val (disableBlur) = rememberPreference(DisableBlurKey, false)
+        val (transitionBlur) = rememberPreference(TransitionBlurKey, true)
         val (swipeToSongEnabled) = rememberPreference(SwipeToSongKey, false)
         val (cropThumbnailToSquare) = rememberPreference(CropThumbnailToSquareKey, false)
         val glassConfig = remember(disableBlur, appState.blurRadius, disableAnimations) {
@@ -194,6 +201,7 @@ fun ScaffoldShell(
             LocalSwipeToSong provides swipeToSongEnabled,
             LocalCropThumbnailToSquare provides cropThumbnailToSquare,
             LocalBlurDisabled provides (scaffoldGlassState.effectiveGlassState == null),
+            LocalTransitionBlurEnabled provides (transitionBlur && !disableBlur && !disableAnimations),
             LocalGlassConfig provides glassConfig,
             LocalMarqueeEnabled provides marqueeEnabled,
             LocalScrollCurveSpec provides scrollCurveSpec,
@@ -213,12 +221,12 @@ fun ScaffoldShell(
             LocalShimmerTheme provides ShimmerTheme,
             LocalSyncUtils provides syncUtils,
             LocalSnackbarHostState provides snackbarHostState,
-            LocalBottomSheetPageState provides bottomSheetPageState,
             LocalMenuState provides menuState,
             LocalYumaPopupSheetHost provides popupSheetHost,
             LocalGlobalVisibility provides isHomeScreenVisible,
             LocalPlayerIsExpanded provides appState.playerBottomSheetState.isExpanded,
             LocalAppContentObscured provides isAppContentObscuredState,
+            LocalPlayerBackdropAlpha provides homeBackdropAlphaProvider,
         ) {
             ScreenBackground(
                 isVisible = LocalGlobalVisibility.current && contentVisible && !LocalAppContentObscured.current.value,
@@ -261,8 +269,6 @@ fun ScaffoldShell(
                             splashDone = splashDone,
                             disableAnimations = disableAnimations,
                         ) {
-                            val snackbarHostState = remember { SnackbarHostState() }
-
         CompositionLocalProvider(LocalGlassState provides scaffoldGlassState.effectiveGlassState) {
                                 Box(
                                     modifier = Modifier
@@ -374,12 +380,15 @@ fun ScaffoldShell(
                             coroutineScope = appState.coroutineScope,
                         )
 
-                        SnackbarHost(
+                        YumaSnackbarPillHost(
                             hostState = snackbarHostState,
+                            glassState = scaffoldGlassState.effectiveGlassState,
+                            blurRadius = appState.blurRadius,
+                            pureBlack = pureBlack,
                             modifier = Modifier
-                                .align(Alignment.BottomCenter)
-                                .navigationBarsPadding()
-                                .padding(bottom = 16.dp),
+                                .align(Alignment.TopCenter)
+                                .statusBarsPadding()
+                                .padding(top = 36.dp, start = 16.dp, end = 16.dp),
                         )
                     }
                 }

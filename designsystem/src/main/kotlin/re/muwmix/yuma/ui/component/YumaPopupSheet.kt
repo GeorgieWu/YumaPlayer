@@ -35,6 +35,7 @@ import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.flow.first
 import kotlin.coroutines.cancellation.CancellationException
 import kotlinx.coroutines.launch
+import re.muwmix.yuma.LocalAnimationsDisabled
 
 object YumaSheetTokens {
     const val MaxHeightFraction = 0.86f
@@ -142,6 +143,8 @@ internal fun YumaPopupSheetContent(
 
     val scope = rememberCoroutineScope()
     val density = LocalDensity.current
+    val animationsDisabled = LocalAnimationsDisabled.current
+    val animationsDisabledState = rememberUpdatedState(animationsDisabled)
     // Captured instances do not subscribe composition: getTop/getBottom
     // are read only in layout, draw and event phases below.
     val statusBarInsets = WindowInsets.statusBars
@@ -152,15 +155,18 @@ internal fun YumaPopupSheetContent(
 
     val sheetHeightPx = remember { mutableFloatStateOf(0f) }
     val isUserDragging = remember { mutableStateOf(false) }
+    val dragOffsetFraction = remember { mutableFloatStateOf(0f) }
+    val isDragActive = remember { mutableStateOf(false) }
     val exitVelocityFraction = remember { mutableFloatStateOf(0f) }
     val offsetAnimatable = externalOffset ?: remember { Animatable(1f) }
 
-    val contentProgressProvider = remember(offsetAnimatable, sheetHeightPx) {
+    val contentProgressProvider = remember(offsetAnimatable, dragOffsetFraction, isDragActive, sheetHeightPx) {
         {
             if (sheetHeightPx.floatValue <= 0f) {
                 0f
             } else {
-                (1f - offsetAnimatable.value).coerceIn(0f, 1f)
+                val currentOffset = currentSheetOffset(offsetAnimatable, dragOffsetFraction, isDragActive)
+                (1f - currentOffset).coerceIn(0f, 1f)
             }
         }
     }
@@ -179,14 +185,26 @@ internal fun YumaPopupSheetContent(
                 snapshotFlow { sheetHeightPx.floatValue }.first { it > 0f }
                 withFrameNanos {}
             }
-            offsetAnimatable.animateTo(0f, SheetSpring)
+            if (animationsDisabledState.value) {
+                offsetAnimatable.snapTo(0f)
+            } else {
+                offsetAnimatable.animateTo(0f, SheetSpring)
+            }
         } else {
             isUserDragging.value = false
-            offsetAnimatable.animateTo(
-                targetValue = 1f,
-                animationSpec = SheetSpring,
-                initialVelocity = exitVelocityFraction.floatValue,
-            )
+            if (isDragActive.value) {
+                offsetAnimatable.snapTo(dragOffsetFraction.floatValue)
+                isDragActive.value = false
+            }
+            if (animationsDisabledState.value) {
+                offsetAnimatable.snapTo(1f)
+            } else {
+                offsetAnimatable.animateTo(
+                    targetValue = 1f,
+                    animationSpec = SheetSpring,
+                    initialVelocity = exitVelocityFraction.floatValue,
+                )
+            }
             if (onExitFinished != null) {
                 onExitFinished.invoke()
             } else {
@@ -205,12 +223,15 @@ internal fun YumaPopupSheetContent(
         settleSheetOrDismiss(
             velocityY = velocityY,
             offsetAnimatable = offsetAnimatable,
+            dragOffsetFraction = dragOffsetFraction,
+            isDragActive = isDragActive,
             sheetHeightPx = sheetHeightPx,
             extraClearancePx = extraClearancePx,
             isSettleEnabled = isSettleEnabled,
             exitVelocityFraction = exitVelocityFraction,
             onDismiss = { onDismissState.value() },
             scope = scope,
+            animationsDisabled = animationsDisabledState.value,
         )
     }
 
@@ -223,7 +244,13 @@ internal fun YumaPopupSheetContent(
             }
             onDismissState.value()
         } catch (e: CancellationException) {
-            scope.launch { offsetAnimatable.animateTo(0f, SheetSpring) }
+            scope.launch {
+                if (animationsDisabledState.value) {
+                    offsetAnimatable.snapTo(0f)
+                } else {
+                    offsetAnimatable.animateTo(0f, SheetSpring)
+                }
+            }
             throw e
         }
     }
@@ -231,21 +258,23 @@ internal fun YumaPopupSheetContent(
     val nestedScrollConnection = remember(isInteractive) {
         createSheetNestedScrollConnection(
             offsetAnimatable = offsetAnimatable,
+            dragOffsetFraction = dragOffsetFraction,
+            isDragActive = isDragActive,
             sheetHeightPx = sheetHeightPx,
             extraClearancePx = extraClearancePx,
             isSettleEnabled = isSettleEnabled,
             isUserDragging = isUserDragging,
-            scope = scope,
             onSettleRequest = { velocityY -> settleOrDismiss(velocityY) },
         )
     }
 
     val sheetDraggableState = rememberSheetDraggableState(
         offsetAnimatable = offsetAnimatable,
+        dragOffsetFraction = dragOffsetFraction,
+        isDragActive = isDragActive,
         sheetHeightPx = sheetHeightPx,
         extraClearancePx = extraClearancePx,
         isSettleEnabled = isSettleEnabled,
-        scope = scope,
     )
 
     Box(modifier = modifier.fillMaxSize()) {
@@ -279,6 +308,8 @@ internal fun YumaPopupSheetContent(
                 settleOrDismiss(velocity)
             },
             offsetAnimatable = offsetAnimatable,
+            dragOffsetFraction = dragOffsetFraction,
+            isDragActive = isDragActive,
             sheetHeightPx = sheetHeightPx,
             extraClearancePx = extraClearancePx,
             peekPx = peekPx,

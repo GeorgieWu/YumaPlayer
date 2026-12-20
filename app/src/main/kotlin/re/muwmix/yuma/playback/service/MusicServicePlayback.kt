@@ -8,6 +8,7 @@ package re.muwmix.yuma.playback.service
 
 import android.content.Intent
 import android.net.Uri
+import android.widget.Toast
 import androidx.core.net.toUri
 import androidx.media3.common.MediaItem
 import androidx.media3.common.PlaybackException
@@ -23,12 +24,14 @@ import re.muwmix.yuma.constants.MaxSongCacheSizeKey
 import re.muwmix.yuma.constants.PlaybackSource
 import re.muwmix.yuma.constants.SongCacheQuality
 import re.muwmix.yuma.constants.SongCacheQualityKey
+import re.muwmix.yuma.extensions.SilentHandler
 import re.muwmix.yuma.extensions.toEnum
 import re.muwmix.yuma.constants.PlayerStreamClient
 import re.muwmix.yuma.extensions.directorySizeBytes
 import re.muwmix.yuma.extensions.findNextMediaItemById
 import re.muwmix.yuma.innertube.YouTube
 import re.muwmix.yuma.playback.MusicService
+import re.muwmix.yuma.playback.PlaybackConstants
 import re.muwmix.yuma.playback.crossfade.cancelCrossfade
 import re.muwmix.yuma.playback.crossfade.isTrackFullyCached
 import re.muwmix.yuma.playback.engine.LEGACY_FLAC_CACHE_KEY_PREFIX
@@ -47,6 +50,7 @@ import re.muwmix.yuma.playback.resolvers.getOrResolveContentLength
 import re.muwmix.yuma.playback.resolvers.isKeyFullyCached
 import re.muwmix.yuma.playback.resolvers.persistPlaybackFormat
 import re.muwmix.yuma.playback.resolvers.probeDiskCacheShortCircuit
+import re.muwmix.yuma.playback.resolvers.probeOppositeSourceDiskCache
 import re.muwmix.yuma.playback.resolvers.resolveArchiveTuneExtractorDataSpec
 import re.muwmix.yuma.playback.resolvers.resolveFlacPlaybackDataSpec
 import re.muwmix.yuma.playback.resolvers.resolveFromMemoryUrlPolicy
@@ -65,6 +69,7 @@ import java.io.InterruptedIOException
 internal fun MusicService.resolvePlaybackDataSpec(
     dataSpec: DataSpec,
     allowCacheShortCircuit: Boolean,
+    preferMp4: Boolean = false,
 ): DataSpec {
     if (dataSpec.uri.shouldBypassYouTubeResolver()) return dataSpec
     val mediaId = extractMediaIdFromCacheKey(dataSpec.key ?: return dataSpec)
@@ -96,6 +101,7 @@ internal fun MusicService.resolvePlaybackDataSpec(
         return resolvePlaybackDataSpec(
             dataSpec = dataSpec.buildUpon().setUri(youtubeId).setKey(youtubeId).build(),
             allowCacheShortCircuit = allowCacheShortCircuit,
+            preferMp4 = preferMp4,
         )
     }
     val startTime = android.os.SystemClock.elapsedRealtime()
@@ -106,14 +112,19 @@ internal fun MusicService.resolvePlaybackDataSpec(
     val currentSource = currentPlaybackSource
 
     val memProbeStart = android.os.SystemClock.elapsedRealtime()
-    val memoryUrl = resolveFromMemoryUrlPolicy(
-        dataSpec = dataSpec,
-        mediaId = mediaId,
-        authFingerprint = authFingerprint,
-        effectiveSource = currentSource,
-        knownContentLength = null,
-        storedFormat = null,
-    )
+    val memoryUrl =
+        if (preferMp4) {
+            null
+        } else {
+            resolveFromMemoryUrlPolicy(
+                dataSpec = dataSpec,
+                mediaId = mediaId,
+                authFingerprint = authFingerprint,
+                effectiveSource = currentSource,
+                knownContentLength = null,
+                storedFormat = null,
+            )
+        }
     val memProbeDuration = android.os.SystemClock.elapsedRealtime() - memProbeStart
 
     if (memoryUrl != null) {
@@ -223,12 +234,30 @@ internal fun MusicService.resolvePlaybackDataSpec(
     setActualPlaybackSource(mediaId, PlaybackSource.YT_MUSIC)
 
     val ytResolveStart = android.os.SystemClock.elapsedRealtime()
-    val playbackData = resolveYtPlaybackResponse(
-        mediaId = mediaId,
-        shouldBypassFlac = shouldBypassFlac,
-        isMeteredConnection = isMeteredConnection,
-        qualityOverride = cacheYtOverride,
-    )
+    val playbackData = try {
+        resolveYtPlaybackResponse(
+            mediaId = mediaId,
+            shouldBypassFlac = shouldBypassFlac,
+            isMeteredConnection = isMeteredConnection,
+            qualityOverride = cacheYtOverride,
+            preferMp4 = preferMp4,
+        )
+    } catch (e: Throwable) {
+        if (e is CancellationException) throw e
+        val fallbackDataSpec = probeOppositeSourceDiskCache(
+            dataSpec = dataSpec,
+            mediaId = mediaId,
+            currentSource = currentSource,
+        )
+        if (fallbackDataSpec != null) {
+            Timber.tag(PlaybackConstants.TAG).w(
+                e,
+                "[$mediaId] YT resolve failed; falling back to fully cached opposite source (${fallbackDataSpec.key})",
+            )
+            return fallbackDataSpec
+        }
+        throw e
+    }
     Timber.tag("PlaybackTiming").i(
         "[$mediaId] YT RESOLVE COMPLETED in ${android.os.SystemClock.elapsedRealtime() - ytResolveStart}ms (Total: ${android.os.SystemClock.elapsedRealtime() - startTime}ms)"
     )
@@ -273,6 +302,12 @@ internal fun MusicService.createPlaybackRecoveryEngine(): PlaybackRecoveryEngine
                 playbackStreamRecoveryTracker.registerRetryAttempt(mediaId)
             override fun shouldAutoSkipOnError(): Boolean =
                 dataStore.get(AutoSkipNextOnErrorKey, false)
+            override fun showToast(messageResId: Int) {
+                val service = this@createPlaybackRecoveryEngine
+                scope.launch(Dispatchers.Main + SilentHandler) {
+                    Toast.makeText(service, service.getString(messageResId), Toast.LENGTH_SHORT).show()
+                }
+            }
         },
         cacheOps = object : PlaybackRecoveryEngine.CacheOps {
             override val playerCache: Cache get() = this@createPlaybackRecoveryEngine.playerCache

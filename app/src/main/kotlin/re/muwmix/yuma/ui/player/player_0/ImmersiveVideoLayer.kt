@@ -58,6 +58,19 @@ internal fun ImmersiveVideoLayer(
         }
     }
 
+    val hasLiveBackdrop = state.isBlurBackgroundEnabled || state.isLiveBackgroundEnabled
+    val keepAliveForLiveBackdrop by remember(
+        hasLiveBackdrop,
+        state.isImmersiveEnabled,
+        expansionFractionProvider,
+    ) {
+        derivedStateOf {
+            hasLiveBackdrop &&
+                state.isImmersiveEnabled &&
+                expansionFractionProvider() > 0.95f
+        }
+    }
+
     val activeSession = YouTubeVideoSessions.showing
     val isSameVideo = activeSession != null && activeSession.videoId == omv?.targetVideoId
     val hasFatalFailure = isSameVideo && activeSession.failures > 0
@@ -71,7 +84,7 @@ internal fun ImmersiveVideoLayer(
         label = "ImmersiveVideoFade",
     )
 
-    val shouldMountSurface = isLayerVisible &&
+    val shouldMountSurface = (isLayerVisible || keepAliveForLiveBackdrop) &&
         resolved.hasCandidate &&
         !hasFatalFailure
 
@@ -107,6 +120,7 @@ internal fun ImmersiveVideoLayer(
                 queueFractionProvider = queueFractionProvider,
                 lyricsFractionProvider = lyricsFractionProvider,
                 autoCap = autoCap,
+                liveBackgroundEnabled = hasLiveBackdrop,
                 modifier = Modifier
                     .fillMaxSize()
                     .then(

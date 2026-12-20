@@ -16,7 +16,6 @@ import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
-import androidx.compose.ui.graphics.TransformOrigin
 import androidx.navigation.NavBackStackEntry
 
 internal object NavigationTransitions {
@@ -115,7 +114,7 @@ internal object NavigationTransitions {
                 scaleOut(
                     ContainerTransformTokens.RecedeSpring,
                     targetScale = ContainerTransformTokens.RecedeScale,
-                ) + fadeOut(tween(120), targetAlpha = 0f)
+                ) + fadeOut(tween(300), targetAlpha = 0f)
             else -> StackExit
         }
     }
@@ -130,14 +129,21 @@ internal object NavigationTransitions {
         val targetRoute = scope.targetState.destination.route
         return when {
             isTopLevelTransition(initialRoute, targetRoute, topLevelScreens) -> TopLevelFadeIn
-            isArtworkDetailRoute(initialRoute) || isSettingsContainerTransformRoute(initialRoute) ->
-                scaleIn(
-                    ContainerTransformTokens.ReturnSpec,
-                    initialScale = ContainerTransformTokens.RecedeScale,
-                ) + fadeIn(
-                    tween(ContainerTransformTokens.CloseMillis, easing = LinearEasing),
-                    initialAlpha = 0f,
-                )
+            isArtworkDetailRoute(initialRoute) || isSettingsContainerTransformRoute(initialRoute) -> {
+                val returnScale =
+                    scaleIn(
+                        ContainerTransformTokens.ReturnSpec,
+                        initialScale = ContainerTransformTokens.RecedeScale,
+                    )
+                if (containerTransformKeyForEntry(scope.initialState) != null) {
+                    returnScale
+                } else {
+                    returnScale + fadeIn(
+                        tween(ContainerTransformTokens.CloseMillis, easing = LinearEasing),
+                        initialAlpha = 0f,
+                    )
+                }
+            }
             else -> StackPopEnter
         }
     }
@@ -153,11 +159,11 @@ internal object NavigationTransitions {
         return when {
             isTopLevelTransition(initialRoute, targetRoute, topLevelScreens) -> TopLevelFadeOut
             isArtworkDetailRoute(initialRoute) || isSettingsContainerTransformRoute(initialRoute) ->
-                scaleOut(
-                    tween(260),
-                    targetScale = 0.82f,
-                    transformOrigin = TransformOrigin(0.5f, 0.22f),
-                ) + fadeOut(tween(180))
+                if (containerTransformKeyForEntry(scope.initialState) != null) {
+                    ExitTransition.None
+                } else {
+                    fadeOut(tween(220))
+                }
             else -> StackPopExit
         }
     }

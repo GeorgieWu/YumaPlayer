@@ -121,7 +121,7 @@ internal fun FullPlayerCoverSlot(
     var settledTargetAspect by remember { mutableFloatStateOf(1f) }
     if (isSheetSettled) {
         settledTargetAspect = if (hasValidVideoAspect && !isQueueOpen) {
-            activeSession.aspect.coerceIn(1f, 16f / 9f)
+            activeSession.aspect.coerceIn(1f, 4f / 3f)
         } else {
             1f
         }
@@ -132,7 +132,7 @@ internal fun FullPlayerCoverSlot(
         label = "CardVideoAspectRatio",
     )
     val horizontalPadding by animateDpAsState(
-        targetValue = if (isSheetSettled && hasValidVideoAspect) 4.dp else 22.dp,
+        targetValue = if (isSheetSettled && hasValidVideoAspect && !isQueueOpen) 4.dp else 22.dp,
         animationSpec = tween(durationMillis = 350, easing = FastOutSlowInEasing),
         label = "CoverHorizontalPadding",
     )
@@ -204,9 +204,16 @@ internal fun FullPlayerCoverSlot(
                         .fillMaxSize()
                         .playerArtworkFade(queueFractionProvider)
                 ) {
+                    val isCanvasGlassActive = !state.isImmersiveEnabled &&
+                        isSharedCanvasMounted &&
+                        canvasState.isCanvasEnabled &&
+                        canvasState.artwork != null &&
+                        LocalCanvasPlaybackController.current?.isVideoReady == true
+
                     PlayerCoverGlow(
                         coverUrl = state.coverUrl,
                         enabled = isCoverGlowEnabled,
+                        preferLiveGlass = hasValidVideoAspect || isCanvasGlassActive,
                         modifier = Modifier.fillMaxSize(),
                     )
 
@@ -219,6 +226,7 @@ internal fun FullPlayerCoverSlot(
                         artistName = state.artist,
                         isPlaying = state.isPlaying,
                         canvasHostEnabled = !state.isImmersiveEnabled && isSharedCanvasMounted,
+                        isLiveFrameColorsEnabled = state.isBlurBackgroundEnabled || state.isLiveBackgroundEnabled,
                         canvasState = canvasState,
                         aspectRatio = cardAspectRatio,
                         onNext = { onAction(PlayerAction.Next) },
