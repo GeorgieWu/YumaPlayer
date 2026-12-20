@@ -236,6 +236,9 @@ class InnerTube internal constructor(
     suspend fun getTranscript(client: YouTubeClient, videoId: String) =
         browseDelegate.getTranscript(client, videoId, currentAuthState(), locale)
 
+    internal suspend fun timedLyrics(browseId: String, params: String?) =
+        browseDelegate.timedLyrics(browseId, params, locale)
+
     suspend fun getSwJsData() = browseDelegate.getSwJsData()
 
     // Playback & Telemetry

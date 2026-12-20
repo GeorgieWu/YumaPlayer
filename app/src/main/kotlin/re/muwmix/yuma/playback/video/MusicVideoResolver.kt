@@ -6,16 +6,15 @@
 package re.muwmix.yuma.playback.video
 
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.CompletableDeferred
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
-import kotlinx.coroutines.withContext
 import re.muwmix.yuma.innertube.SearchFilter
 import re.muwmix.yuma.innertube.YouTube
 import re.muwmix.yuma.innertube.musicvideo.CounterpartPositionMap
 import re.muwmix.yuma.innertube.musicvideo.isDirectVideoMusicType
+import re.muwmix.yuma.utils.resolver.SharedResolution
 import timber.log.Timber
 
 data class ResolvedMusicVideoCounterpart(
@@ -37,7 +36,7 @@ object MusicVideoResolver {
 
     private val mutex = Mutex()
     private val cache = LinkedHashMap<String, CacheEntry>()
-    private val inFlight = mutableMapOf<String, CompletableDeferred<ResolvedMusicVideoCounterpart?>>()
+    private val inFlight = SharedResolution<String, ResolvedMusicVideoCounterpart?>()
 
     suspend fun resolveMusicVideo(
         songId: String,
@@ -45,49 +44,32 @@ object MusicVideoResolver {
         artists: List<String>,
         durationSec: Int?,
     ): ResolvedMusicVideoCounterpart? =
-        withContext(Dispatchers.IO) {
+        inFlight.resolve(songId) {
             val now = System.currentTimeMillis()
-            val deferred: CompletableDeferred<ResolvedMusicVideoCounterpart?>
-            val isOwner: Boolean
             mutex.withLock {
                 cache[songId]
                     ?.takeIf { entry ->
                         val ttl = if (entry.resolved != null) CACHE_TTL_MS else MISS_CACHE_TTL_MS
                         now - entry.cachedAtMs < ttl
-                    }?.let { return@withContext it.resolved }
-                val existing = inFlight[songId]
-                if (existing != null) {
-                    deferred = existing
-                    isOwner = false
-                } else {
-                    deferred = CompletableDeferred()
-                    inFlight[songId] = deferred
-                    isOwner = true
-                }
+                    }?.let { return@resolve it.resolved }
             }
-            if (!isOwner) return@withContext deferred.await()
 
             try {
                 val resolved = resolveUncoalesced(songId, title, artists, durationSec)
+                if (resolved == null && title.isBlank()) return@resolve null
                 mutex.withLock {
+                    currentCoroutineContext().ensureActive()
                     cache[songId] = CacheEntry(resolved, System.currentTimeMillis())
                     while (cache.size > CACHE_MAX_ENTRIES) {
                         cache.remove(cache.keys.first())
                     }
                 }
-                deferred.complete(resolved)
                 resolved
             } catch (e: CancellationException) {
-                deferred.cancel(e)
                 throw e
             } catch (e: Exception) {
                 Timber.tag(TAG).w(e, "Counterpart resolution failed for %s; falling back to audio", songId)
-                deferred.complete(null)
                 null
-            } finally {
-                withContext(NonCancellable) {
-                    mutex.withLock { if (inFlight[songId] === deferred) inFlight.remove(songId) }
-                }
             }
         }
 
@@ -100,7 +82,10 @@ object MusicVideoResolver {
         val isVariantTrack = MusicVideoMatcher.isNonOriginalVariantTitle(title)
 
         // 1. Authoritative YouTube Music /next counterpart (playlistPanelVideoWrapperRenderer + segmentMap)
-        val counterpart = YouTube.getMusicVideoCounterpart(songId).getOrNull()
+        val lookup = YouTube.getMusicVideoCounterpart(songId)
+        val failure = lookup.exceptionOrNull()
+        if (failure is CancellationException) throw failure
+        val counterpart = lookup.getOrNull()
         if (counterpart != null) {
             val sourceType = counterpart.sourceMusicVideoType
             val targetType = counterpart.targetMusicVideoType
@@ -156,9 +141,9 @@ object MusicVideoResolver {
 
             val match =
                 YouTube.search(searchQuery, SearchFilter.FILTER_VIDEO)
-                    .getOrNull()
-                    ?.items
-                    ?.let {
+                    .getOrThrow()
+                    .items
+                    .let {
                         MusicVideoMatcher.findBestMatch(
                             trackTitle = title,
                             trackArtists = artists,
@@ -174,6 +159,8 @@ object MusicVideoResolver {
             }
         }
 
+        // A failed lookup can still be rescued by search, but cannot confirm a cached miss.
+        if (failure != null) throw failure
         // 3. Metrolist-style audio fallback: no qualifying video exists -> return null so audio continues uninterrupted
         Timber.tag(TAG).i("No qualifying video found for %s (%s, variant=%s); falling back to audio", songId, title, isVariantTrack)
         return null

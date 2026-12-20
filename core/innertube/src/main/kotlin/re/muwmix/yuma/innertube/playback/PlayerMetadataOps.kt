@@ -7,6 +7,7 @@
 package re.muwmix.yuma.innertube.playback
 
 import io.ktor.client.call.body
+import kotlinx.coroutines.CancellationException
 import re.muwmix.yuma.innertube.InnerTube
 import re.muwmix.yuma.innertube.models.AlbumItem
 import re.muwmix.yuma.innertube.models.ArtistItem
@@ -25,17 +26,15 @@ internal object PlayerMetadataOps {
         innerTube: InnerTube,
         endpoint: BrowseEndpoint,
     ): Result<String?> = runCatching {
-        val response = innerTube.browse(WEB_REMIX, endpoint.browseId, endpoint.params).body<BrowseResponse>()
-        response.contents
-            ?.sectionListRenderer
-            ?.contents
-            ?.firstOrNull()
-            ?.musicDescriptionShelfRenderer
-            ?.description
-            ?.runs
-            ?.firstOrNull()
-            ?.text
-    }
+        loadYouTubeLyrics(
+            timed = { innerTube.timedLyrics(endpoint.browseId, endpoint.params).body() },
+            web = {
+                val response = innerTube.browse(WEB_REMIX, endpoint.browseId, endpoint.params).body<BrowseResponse>()
+                response.contents?.sectionListRenderer?.contents
+                    ?.firstNotNullOfOrNull { it.musicDescriptionShelfRenderer?.description?.runs }
+            },
+        )
+    }.onFailure { if (it is CancellationException) throw it }
 
     suspend fun related(
         innerTube: InnerTube,

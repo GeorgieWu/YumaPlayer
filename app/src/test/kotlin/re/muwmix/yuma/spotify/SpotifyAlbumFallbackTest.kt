@@ -8,6 +8,7 @@ import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.mockkObject
 import io.mockk.unmockkAll
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -212,6 +213,20 @@ class SpotifyAlbumFallbackTest {
             assertEquals(2, fetched.size)
         }
 
+    @Test(expected = CancellationException::class)
+    fun wrappedAlbumCancellationIsPropagated() {
+        runBlocking {
+            resolveFromAlbumCandidates(
+                albumCandidates = listOf(album("MPREb_cancel", "Night Drive", "Synth Artist")),
+                trackTitle = "Night Drive",
+                trackArtists = listOf("Synth Artist"),
+                trackAlbum = "Night Drive",
+                decide = { null },
+                fetchAlbumSongs = { Result.failure(CancellationException("cancelled")) },
+            )
+        }
+    }
+
     @Test
     fun `resolveToMetadata falls back to SUMMARY AlbumItem when song searches return empty`() =
         runBlocking {
@@ -232,14 +247,21 @@ class SpotifyAlbumFallbackTest {
                 Result.success(SearchSummaryPage(summaries = listOf(SearchSummary(title = "Albums", items = listOf(targetAlbum)))))
             coEvery { YouTube.searchSummary(any(), any()) } returns
                 Result.success(SearchSummaryPage(summaries = listOf(SearchSummary(title = "Albums", items = listOf(targetAlbum)))))
-            coEvery { YouTube.album("MPREb_summary") } returns
+            val failure = IOException("album timeout")
+            coEvery { YouTube.album("MPREb_summary") } returns Result.failure(failure) andThen
                 Result.success(AlbumPage(album = targetAlbum, songs = listOf(targetSong), otherVersions = emptyList()))
 
+            val error = runCatching {
+                SpotifyPlaybackResolver.resolveToMetadata(track, throwOnSearchFailure = true)
+            }.exceptionOrNull()
+            assertTrue(error is IOException)
+            // Coroutine stack-trace recovery may add another copy of the outer IOException.
+            assertEquals(failure, generateSequence(error) { it.cause }.last())
             val resolved = SpotifyPlaybackResolver.resolveToMetadata(track)
 
             assertNotNull(resolved)
             assertEquals("yt-album-song", resolved?.id)
-            coVerify(exactly = 1) { YouTube.album("MPREb_summary") }
+            coVerify(exactly = 2) { YouTube.album("MPREb_summary") }
         }
 
     @Test

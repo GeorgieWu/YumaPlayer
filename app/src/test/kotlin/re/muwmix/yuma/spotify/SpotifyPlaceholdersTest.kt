@@ -6,6 +6,7 @@ import io.mockk.mockk
 import io.mockk.mockkObject
 import io.mockk.unmockkAll
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.awaitCancellation
@@ -42,6 +43,35 @@ class SpotifyPlaceholdersTest {
     private fun placeholder(id: String) = MediaMetadata(id = "spotify:$id", title = "Song $id", artists = emptyList(), duration = 180)
 
     private fun matched(youtubeId: String) = MediaMetadata(id = youtubeId, title = "Song", artists = emptyList(), duration = 180)
+
+    @Test
+    fun lyricsReusePlaybackWithoutLaunchingAnotherSearch() = runBlocking {
+        val track = placeholder("lyrics")
+        SpotifyPlaceholders.register(listOf(track))
+        val release = CompletableDeferred<Unit>()
+        coEvery { SpotifyPlaybackResolver.resolveToMetadata(any(), any(), any(), any()) } coAnswers {
+            release.await()
+            matched("yt-lyrics")
+        }
+        val playback = async(start = CoroutineStart.UNDISPATCHED) { SpotifyPlaceholders.resolve(track.id, database) }
+        val lyrics = async(start = CoroutineStart.UNDISPATCHED) { SpotifyPlaceholders.youtubeIdForLyrics(track.id) }
+        release.complete(Unit)
+        assertEquals("yt-lyrics", lyrics.await())
+        assertEquals("yt-lyrics", playback.await()?.id)
+        coVerify(exactly = 1) { SpotifyPlaybackResolver.resolveToMetadata(any(), any(), any(), any()) }
+    }
+
+    @Test
+    fun lyricsNeverSendUnmatchedPlaceholdersOrLocalFilesToYouTube() = runBlocking {
+        coEvery { SpotifyPlaybackResolver.cachedYouTubeId("spotify:missing") } returns null
+        coEvery { SpotifyPlaybackResolver.cachedYouTubeId("spotify:file") } returns "content://music/1"
+        coEvery { SpotifyPlaybackResolver.cachedYouTubeId("spotify:cached") } returns "yt-cached"
+        assertNull(SpotifyPlaceholders.youtubeIdForLyrics("spotify:missing"))
+        assertNull(SpotifyPlaceholders.youtubeIdForLyrics("spotify:file"))
+        assertEquals("yt-cached", SpotifyPlaceholders.youtubeIdForLyrics("spotify:cached"))
+        assertEquals("yt-original", SpotifyPlaceholders.youtubeIdForLyrics("yt-original"))
+        coVerify(exactly = 0) { SpotifyPlaybackResolver.resolveToMetadata(any(), any(), any(), any()) }
+    }
 
     @Test
     fun concurrentLookupsForOneTrackShareASingleSearch() =

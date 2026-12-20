@@ -8,6 +8,7 @@ import io.mockk.mockk
 import io.mockk.verify
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import java.io.IOException
 import re.muwmix.yuma.R
 import re.muwmix.yuma.spotify.SpotifyPlaceholders
 import org.junit.Assert.assertEquals
@@ -18,14 +19,16 @@ class StreamErrorRouterUnmatchedTest {
     private val playerActions = mockk<PlaybackRecoveryEngine.PlayerActions>(relaxed = true)
     private var current = MediaItem.Builder().setMediaId("spotify:unmatched-a").build()
 
+    private val network = mockk<PlaybackRecoveryEngine.NetworkState>()
+    private val reviver = mockk<NetworkStallReviver>(relaxed = true)
     private val router =
         StreamErrorRouter(
             scope = CoroutineScope(Dispatchers.Unconfined),
             playerActions = playerActions,
             cacheOps = mockk(relaxed = true),
-            networkState = mockk(relaxed = true),
+            networkState = network,
             loginPrompt = mockk(relaxed = true),
-            networkStallReviver = mockk(relaxed = true),
+            networkStallReviver = reviver,
         )
 
     private val notFound = TestPlaybackException(PlaybackException.ERROR_CODE_IO_FILE_NOT_FOUND)
@@ -73,7 +76,54 @@ class StreamErrorRouterUnmatchedTest {
         verify(exactly = 2) { playerActions.showToast(R.string.track_skipped_no_match) }
     }
 
+    private fun lookupFailure() = TestPlaybackException(
+        PlaybackException.ERROR_CODE_IO_UNSPECIFIED,
+        IOException(SpotifyLookupFailure("spotify:unmatched-a", IOException("timeout"))),
+    )
+
+    @Test
+    fun lookupFailureTakesPriorityOverOldMissAndHonorsRetryLimit() {
+        every { network.isNetworkConnected() } returns true
+        every { playerActions.registerRetryAttempt(current.mediaId) } returns true andThen false
+        every { playerActions.shouldAutoSkipOnError() } returns false
+        assertEquals(RecoveryDecision.Retry, router.onPlayerError(lookupFailure()))
+        assertEquals(RecoveryDecision.Stop, router.onPlayerError(lookupFailure()))
+        verify(exactly = 1) { playerActions.prepare() }
+        verify(exactly = 1) { playerActions.pause() }
+        verify(exactly = 0) { playerActions.showToast(any()) }
+    }
+
+    @Test
+    fun cancelledLookupNeverSkipsOrRetries() {
+        val error = TestPlaybackException(
+            PlaybackException.ERROR_CODE_IO_UNSPECIFIED,
+            SpotifyLookupCancelled(InterruptedException()),
+        )
+        assertEquals(RecoveryDecision.None, router.onPlayerError(error))
+        verify(exactly = 0) { playerActions.registerRetryAttempt(any()) }
+        verify(exactly = 0) { playerActions.showToast(any()) }
+        verify(exactly = 0) { playerActions.seekTo(any(), any()) }
+    }
+
+    @Test
+    fun offlineLookupWaitsWithoutSkipping() {
+        every { network.isNetworkConnected() } returns false
+        assertEquals(RecoveryDecision.WaitForNetwork, router.onPlayerError(lookupFailure()))
+        verify { reviver.waitOnNetworkError() }
+        verify(exactly = 0) { playerActions.registerRetryAttempt(any()) }
+        verify(exactly = 0) { playerActions.showToast(any()) }
+    }
+
+    @Test
+    fun oldFailureDoesNotInterruptCurrentSong() {
+        current = MediaItem.Builder().setMediaId("spotify:unmatched-b").build()
+        assertEquals(RecoveryDecision.None, router.onPlayerError(lookupFailure()))
+        verify(exactly = 0) { playerActions.prepare() }
+        verify(exactly = 0) { playerActions.showToast(any()) }
+    }
+
     private class TestPlaybackException(
         errorCode: Int,
-    ) : PlaybackException("test", null, errorCode, mockk(relaxed = true), 0L)
+        cause: Throwable? = null,
+    ) : PlaybackException("test", cause, errorCode, mockk(relaxed = true), 0L)
 }

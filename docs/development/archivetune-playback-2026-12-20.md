@@ -2,7 +2,20 @@
 
 本次对照 YumaPlayer `ci-build` 合并提交 `29225475`、[ArchiveTune 2973fbbe](https://github.com/rukamori/ArchiveTune/tree/2973fbbeb805235d159dc7e2f54c04827f8eed49) 和其锁定的 [core c331f66f](https://github.com/rukamori/core/tree/c331f66f3cfb7b1dfcf77599eb284a9a4974c55a)。ArchiveTune 的两个版本与[上次评估](archivetune-review-2026-12-18.md)一致。以下建议针对合并后的代码。除评分实验外，结论来自代码对照，尚未在手机上复现。
 
-## 建议实施顺序
+## 2026-12-21 实施记录
+
+| 场景 | Yuma 采用的处理 | 自动化验收 |
+| --- | --- | --- |
+| Spotify 找不到播放源 | 只有在线查询完成且没有合格候选才记为未匹配。专辑请求失败仍可尝试下一张专辑。网络异常或元数据缺失走已有恢复机制，离线等网络，在线重试一次，之后遵循跳歌设置。 | [错误路由](../../app/src/test/kotlin/re/muwmix/yuma/playback/recovery/StreamErrorRouterUnmatchedTest.kt)、[专辑补查](../../app/src/test/kotlin/re/muwmix/yuma/spotify/SpotifyAlbumFallbackTest.kt) |
+| MV 查询失败 | 允许视频搜索补救主接口失败。只有查询完成且有标题才缓存未命中。取消时停止查询。 | [MV 缓存和回退](../../app/src/test/kotlin/re/muwmix/yuma/playback/video/MusicVideoResolverTest.kt) |
+| 预加载与点播重叠 | 按账号、网络、计费状态、语言、播放列表、客户端、音质及格式约束合并正在进行的请求。最后一个等待者离开才取消。播放和预加载分别写入缓存，下载独立解析。 | [请求共享与取消](../../app/src/test/kotlin/re/muwmix/yuma/utils/resolver/SharedResolutionTest.kt) |
+| YouTube 歌词 | 同步歌词限时 2.5 秒，时间戳不完整时保留纯文本。空结果、异常、超时回退到网页版并拼接全部片段。Spotify 占位曲仅复用已有或进行中的播放匹配。保留用户原有的歌词源排序和手工歌词。 | [歌词解析](../../core/innertube/src/test/kotlin/re/muwmix/yuma/innertube/playback/YouTubeLyricsTest.kt)、[Spotify 占位曲](../../app/src/test/kotlin/re/muwmix/yuma/spotify/SpotifyPlaceholdersTest.kt) |
+
+保留 Yuma 的中文评分器。下面的离线样本不足以证明放宽时长或引入简繁转换能改善真实歌单。在收集到歌名、艺人、版本、时长和被拒候选的成对样本前，暂缓调整线上评分规则。
+
+真机仍需验证切换移动网络、切换账号、快速连点下一首、同步歌词与实际人声的偏差，以及首音延迟。单元测试无法测量上述体验。
+
+## 评估时的建议和依据
 
 ### 1. 分开处理搜索失败和无匹配
 

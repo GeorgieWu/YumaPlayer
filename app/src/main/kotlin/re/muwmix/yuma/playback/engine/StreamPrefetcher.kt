@@ -157,6 +157,7 @@ internal class StreamPrefetcher(
         val fingerprint = YouTube.currentPlaybackAuthState().fingerprint
         val locale = YouTube.locale
         fun isCurrent() = targetGeneration == prefetchTimelineGeneration.get() &&
+            activeNetwork == cm.activeNetwork &&
             fingerprint == YouTube.currentPlaybackAuthState().fingerprint && locale == YouTube.locale &&
             quality == delegate.audioQuality && streamClient == delegate.preferredStreamClient
 
@@ -253,6 +254,7 @@ internal class StreamPrefetcher(
                                 val formatEntity = FormatEntity(id = "${mediaId}_${PlaybackSource.YT_MUSIC.name}", itag = format.itag, mimeType = format.mimeType.split(";")[0], codecs = codecs, bitrate = format.bitrate, sampleRate = format.audioSampleRate, contentLength = len, loudnessDb = res.audioConfig?.loudnessDb, perceptualLoudnessDb = res.audioConfig?.perceptualLoudnessDb, playbackUrl = res.playbackTracking?.videostatsPlaybackUrl?.baseUrl)
                                 cacheSpec.audioNormalizationFactorCache[mediaId] = delegate.calculateAudioNormalization(formatEntity)
                                 delegate.database.query { upsert(formatEntity) }
+                                if (!isCurrent() || !isActive) return@launch
                                 YouTubeStreamUrlCache.putCachedStreamUrl(
                                     mediaId = mediaId,
                                     url = res.streamUrl,
@@ -287,7 +289,7 @@ internal class StreamPrefetcher(
                 try {
                     if (!isCurrent() || !isActive) return@launch
                     writer.cache()
-                    if (targetGeneration == prefetchTimelineGeneration.get() && isActive) {
+                    if (isCurrent() && isActive) {
                         Timber.tag(TAG).d("Prefetch finish: mediaId=$mediaId, key=$targetCacheKey")
                         if (delegate.isTrackFullyCached(mediaId)) delegate.kickOffTrackAnalysis(mediaId, nextMediaItem)
                     }

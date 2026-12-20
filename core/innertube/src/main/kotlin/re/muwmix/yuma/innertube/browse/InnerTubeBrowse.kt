@@ -63,6 +63,23 @@ internal class InnerTubeBrowse(private val http: InnerTubeHttp) {
         }
     }
 
+    suspend fun timedLyrics(browseId: String, params: String?, locale: YouTubeLocale): HttpResponse {
+        val client = YouTubeClient.ANDROID_MUSIC
+        return http.client.post(client.requestApiUrl("browse")) {
+            with(http) {
+                ytClient(client, setLogin = false, authState = PlaybackAuthState.EMPTY, includeVisitorData = false)
+            }
+            setBody(
+                BrowseBody(
+                    context = client.toContext(locale, null, null),
+                    browseId = browseId,
+                    params = params,
+                    continuation = null,
+                ),
+            )
+        }
+    }
+
     suspend fun browse(
         client: YouTubeClient,
         browseId: String? = null,

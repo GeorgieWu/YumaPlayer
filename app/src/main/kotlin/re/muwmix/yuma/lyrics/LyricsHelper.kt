@@ -21,6 +21,7 @@ import re.muwmix.yuma.lyrics.providers.UnisonLyricsProvider
 import re.muwmix.yuma.lyrics.providers.YouLyPlusLyricsProvider
 import re.muwmix.yuma.lyrics.providers.YouTubeLyricsProvider
 import re.muwmix.yuma.lyrics.providers.YouTubeSubtitleLyricsProvider
+import re.muwmix.yuma.spotify.SpotifyPlaceholders
 import re.muwmix.yuma.network.SharedHttpClients
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
@@ -232,8 +233,9 @@ class LyricsHelper
                                     providerPermits.withPermit {
                                         try {
                                             val completed = withTimeoutOrNull(PROVIDER_TIMEOUT_MS) {
+                                                val id = provider.lookupId(mediaId) ?: return@withTimeoutOrNull true
                                                 provider.getAllLyrics(
-                                                    mediaId, songTitle, songArtists, songAlbum, duration,
+                                                    id, songTitle, songArtists, songAlbum, duration,
                                                 ) { lyrics ->
                                                     channel.trySend(IndexedLyrics(index, LyricsResult(provider.name, lyrics)))
                                                 }
@@ -348,14 +350,22 @@ class LyricsHelper
             }
         }
 
+        private suspend fun LyricsProvider.lookupId(mediaId: String): String? =
+            if (this === YouTubeLyricsProvider || this === YouTubeSubtitleLyricsProvider) {
+                SpotifyPlaceholders.youtubeIdForLyrics(mediaId)
+            } else {
+                mediaId
+            }
+
         private suspend fun fetchProviderLyrics(
             provider: LyricsProvider,
             request: RequestKey,
         ): String? =
             try {
                 val result = withTimeoutOrNull(PROVIDER_TIMEOUT_MS) {
+                    val id = provider.lookupId(request.mediaId) ?: return@withTimeoutOrNull Result.success(LYRICS_NOT_FOUND)
                     provider.getLyrics(
-                        request.mediaId, request.title, request.artists, request.album, request.duration,
+                        id, request.title, request.artists, request.album, request.duration,
                     ).also { currentCoroutineContext().ensureActive() }
                 }
                 if (result == null) {

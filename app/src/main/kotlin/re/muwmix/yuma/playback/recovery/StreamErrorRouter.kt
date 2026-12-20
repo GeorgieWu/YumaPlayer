@@ -21,6 +21,16 @@ import re.muwmix.yuma.utils.YTPlayerUtils
 import re.muwmix.yuma.utils.isLocalMediaId
 import re.muwmix.yuma.utils.reportException
 import timber.log.Timber
+import java.io.IOException
+import java.io.InterruptedIOException
+
+internal class SpotifyLookupFailure(val mediaId: String, cause: IOException?) : IOException(cause)
+
+internal class SpotifyLookupCancelled(cause: Exception) : InterruptedIOException("Placeholder match cancelled") {
+    init {
+        initCause(cause)
+    }
+}
 
 class StreamErrorRouter(
     private val scope: CoroutineScope,
@@ -39,6 +49,22 @@ class StreamErrorRouter(
 
     fun onPlayerError(error: PlaybackException): RecoveryDecision {
         val currentMediaId = playerActions.currentMediaItem?.mediaId ?: return RecoveryDecision.None
+        // Media3 may wrap the lookup failure in both a loader and a playback exception.
+        val lookupFailure = generateSequence<Throwable>(error) { it.cause }
+            .take(8).firstOrNull { it is SpotifyLookupFailure || it is SpotifyLookupCancelled }
+        if (lookupFailure is SpotifyLookupCancelled) return RecoveryDecision.None
+        if (lookupFailure is SpotifyLookupFailure) {
+            if (lookupFailure.mediaId != currentMediaId) return RecoveryDecision.None
+            if (!networkState.isNetworkConnected()) {
+                networkStallReviver.waitOnNetworkError()
+                return RecoveryDecision.WaitForNetwork
+            }
+            if (playerActions.registerRetryAttempt(currentMediaId)) {
+                playerActions.prepare()
+                return RecoveryDecision.Retry
+            }
+            return finishFailedPlayback()
+        }
         if (SpotifyPlaceholders.isKnownUnmatched(currentMediaId)) {
             val nextIndex = playerActions.nextMediaItemIndex
             Timber.tag(TAG).i("Skipping %s: no YouTube match", currentMediaId)
@@ -204,14 +230,17 @@ class StreamErrorRouter(
             }
         }
 
-        return if (playerActions.shouldAutoSkipOnError()) {
+        return finishFailedPlayback()
+    }
+
+    private fun finishFailedPlayback(): RecoveryDecision =
+        if (playerActions.shouldAutoSkipOnError()) {
             skipOnError()
             RecoveryDecision.SkipNext
         } else {
             stopOnError()
             RecoveryDecision.Stop
         }
-    }
 
     fun skipOnError() {
         val nextErr = getConsecutivePlaybackErr() + 2

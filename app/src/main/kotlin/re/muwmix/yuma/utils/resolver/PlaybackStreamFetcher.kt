@@ -7,12 +7,11 @@
 package re.muwmix.yuma.utils.resolver
 
 import android.net.ConnectivityManager
-import java.util.concurrent.ConcurrentHashMap
-import kotlinx.coroutines.CompletableDeferred
 import re.muwmix.yuma.constants.AudioQuality
 import re.muwmix.yuma.constants.PlayerStreamClient
 import re.muwmix.yuma.innertube.PlaybackAuthState
 import re.muwmix.yuma.innertube.YouTube
+import re.muwmix.yuma.innertube.models.YouTubeLocale
 import re.muwmix.yuma.innertube.models.response.PlayerResponse
 import re.muwmix.yuma.utils.YTPlayerUtils
 import re.muwmix.yuma.utils.YTPlayerUtils.BotDetectionPlaybackException
@@ -22,9 +21,23 @@ import re.muwmix.yuma.utils.resolver.fetcher.PlaybackFallbackLadderResolver
 import re.muwmix.yuma.utils.resolver.fetcher.PlaybackMetadataFetcher
 import timber.log.Timber
 
+internal data class PlaybackRequestKey(
+    val videoId: String,
+    val playlistId: String?,
+    val quality: AudioQuality,
+    val client: PlayerStreamClient,
+    val networkHandle: Long?,
+    val metered: Boolean,
+    val authFingerprint: String,
+    val locale: YouTubeLocale,
+    val pinnedFormat: PinnedStreamFormat?,
+    val allowVisionOs: Boolean,
+    val preferMp4: Boolean,
+)
+
 object PlaybackStreamFetcher {
     private const val logTag = "PlaybackStreamFetcher"
-    private val inFlightRequests = ConcurrentHashMap<String, CompletableDeferred<Result<PlaybackData>>>()
+    private val inFlightRequests = SharedResolution<PlaybackRequestKey, Result<PlaybackData>>()
 
     /**
      * Custom player response intended to use for playback.
@@ -47,36 +60,32 @@ object PlaybackStreamFetcher {
             Timber.tag(logTag).w("Refusing to fetch playback stream for unresolved Spotify placeholder: %s", videoId)
             return Result.failure(IllegalArgumentException("Unresolved Spotify placeholder: $videoId"))
         }
-        val coalesceKey = "$videoId:$audioQuality:${pinnedFormat?.itag}:$allowVisionOs:$preferMp4"
-        val deferred = CompletableDeferred<Result<PlaybackData>>()
-        val existing = inFlightRequests.putIfAbsent(coalesceKey, deferred)
-        if (existing != null) {
-            return existing.await()
-        }
-
-        return try {
-            val result =
-                fetchPlayerResponseForPlayback(
-                    videoId = videoId,
-                    playlistId = playlistId,
-                    audioQuality = audioQuality,
-                    connectivityManager = connectivityManager,
-                    preferredStreamClient = preferredStreamClient,
-                    networkMetered = networkMetered,
-                    pinnedFormat = pinnedFormat,
-                    allowVisionOs = allowVisionOs,
-                    preferMp4 = preferMp4,
-                )
-            deferred.complete(result)
-            result
-        } catch (e: kotlinx.coroutines.CancellationException) {
-            deferred.cancel(e)
-            throw e
-        } catch (e: Throwable) {
-            deferred.complete(Result.failure(e))
-            throw e
-        } finally {
-            inFlightRequests.remove(coalesceKey, deferred)
+        val key = PlaybackRequestKey(
+            videoId = videoId,
+            playlistId = playlistId,
+            quality = audioQuality,
+            client = preferredStreamClient,
+            networkHandle = connectivityManager.activeNetwork?.networkHandle,
+            metered = networkMetered ?: connectivityManager.isActiveNetworkMetered,
+            authFingerprint = YouTube.currentPlaybackAuthState().fingerprint,
+            locale = YouTube.locale,
+            pinnedFormat = pinnedFormat,
+            allowVisionOs = allowVisionOs,
+            preferMp4 = preferMp4,
+        )
+        // Cache only at the playback and prefetch call sites, after their validity checks.
+        return inFlightRequests.resolve(key) {
+            fetchPlayerResponseForPlayback(
+                videoId = videoId,
+                playlistId = playlistId,
+                audioQuality = audioQuality,
+                connectivityManager = connectivityManager,
+                preferredStreamClient = preferredStreamClient,
+                networkMetered = key.metered,
+                pinnedFormat = pinnedFormat,
+                allowVisionOs = allowVisionOs,
+                preferMp4 = preferMp4,
+            )
         }
     }
 
@@ -146,6 +155,7 @@ object PlaybackStreamFetcher {
                                     networkMetered = networkMetered,
                                     pinnedFormat = pinnedFormat,
                                     allowVisionOs = allowVisionOs,
+                                    preferMp4 = preferMp4,
                                 )
                             )
                         } catch (e: kotlinx.coroutines.CancellationException) {
@@ -218,13 +228,14 @@ object PlaybackStreamFetcher {
 
             for (preferredStreamClient in PlaybackClientSelector.downloadPreferredStreamClientAttempts) {
                 val attemptResult =
-                    playerResponseForPlayback(
+                    fetchPlayerResponseForPlayback(
                         videoId = videoId,
                         playlistId = playlistId,
                         audioQuality = audioQuality,
                         connectivityManager = connectivityManager,
                         preferredStreamClient = preferredStreamClient,
                         networkMetered = networkMetered,
+                        pinnedFormat = null,
                         allowVisionOs = true,
                     )
 

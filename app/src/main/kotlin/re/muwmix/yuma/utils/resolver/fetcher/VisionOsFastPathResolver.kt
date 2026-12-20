@@ -117,14 +117,6 @@ internal object VisionOsFastPathResolver {
                                 streamUrl = selectedUrl,
                             )
 
-                        StreamUrlCache.putCachedStreamUrl(
-                            mediaId = videoId,
-                            url = selectedUrl,
-                            itag = selectedFormat.itag,
-                            expiresInSeconds = streamExpiresInSeconds,
-                            authFingerprint = authState.fingerprint,
-                        )
-
                         val formatType = when {
                             selectedFormat.url != null -> "DIRECT"
                             selectedFormat.signatureCipher != null -> "SIGNATURE_CIPHER"

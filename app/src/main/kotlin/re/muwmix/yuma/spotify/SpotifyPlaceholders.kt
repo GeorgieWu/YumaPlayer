@@ -85,7 +85,9 @@ object SpotifyPlaceholders {
 
     private val defaultRemoteMetadataFetcher: suspend (String) -> MediaMetadata? = { spotifyId ->
         if (Spotify.isAuthenticated()) {
-            Spotify.track(spotifyId).getOrNull()?.toPlaceholderMetadata()
+            Spotify.track(spotifyId)
+                .onFailure { if (it is CancellationException) throw it }
+                .getOrNull()?.toPlaceholderMetadata()
         } else {
             null
         }
@@ -190,6 +192,22 @@ object SpotifyPlaceholders {
             }
         }
     }
+
+    /** Lyrics may join playback, but must never start a competing search or mark a song unmatched. */
+    internal suspend fun youtubeIdForLyrics(mediaId: String): String? {
+        if (!mediaId.startsWith(SPOTIFY_PLACEHOLDER_PREFIX)) return mediaId
+        val pending = MatchPriority.entries.firstNotNullOfOrNull { inFlight.getValue(it)[mediaId] }
+        val resolvedId = try {
+            pending?.await()?.id
+        } catch (_: CancellationException) {
+            currentCoroutineContext().ensureActive()
+            null
+        } catch (_: IOException) {
+            null
+        } ?: SpotifyPlaybackResolver.cachedYouTubeId(mediaId)
+        return resolvedId?.takeIf { it.isNotBlank() && ':' !in it && '/' !in it }
+    }
+
     suspend fun youtubeIdFor(mediaId: String): String {
         if (!isPlaceholder(mediaId)) return mediaId
         val database = SpotifyPlaybackResolver.database() ?: return mediaId
@@ -274,7 +292,8 @@ object SpotifyPlaceholders {
                 priority = priority,
                 throwOnSearchFailure = true,
             )
-        if (resolved == null) markUnmatched(placeholderId)
+        currentCoroutineContext().ensureActive()
+        if (resolved == null) markUnmatched(placeholderId) else clearUnmatched(placeholderId)
         return resolved?.copy(thumbnailUrl = source.thumbnailUrl ?: resolved.thumbnailUrl)
     }
 }

@@ -78,6 +78,11 @@ object SpotifyPlaybackResolver {
 
     fun database(): MusicDatabase? = databaseRef
 
+    internal suspend fun cachedYouTubeId(placeholderId: String): String? = mutex.withLock {
+        val cleanId = LikeSourceResolver.extractCleanSpotifyId(placeholderId)
+        (cache[placeholderId] ?: cleanId?.let { cache[it] })?.id
+    }
+
     suspend fun resolveStoredPlaceholders(items: List<MediaMetadata>): Map<String, MediaMetadata> =
         withContext(Dispatchers.IO) {
             val db = databaseRef ?: return@withContext emptyMap()
@@ -211,7 +216,7 @@ object SpotifyPlaybackResolver {
                         )
                 if (implausible) {
                     Timber.tag("SpotifyMatching").w(
-                        "Ignoring stored match '${track.name}' -> '${dbSong?.song?.title ?: match?.title}': does not look like the same song",
+                        "Ignoring stored match '${track.name}' -> '${dbSong?.song?.title ?: match.title}': does not look like the same song",
                     )
                 }
                 if (match != null && !implausible) {
@@ -366,6 +371,7 @@ object SpotifyPlaybackResolver {
                 )
                 var results = executeSearch(searchText, mode, useAccountContext = true)
                 if (results.isFailure) {
+                    results.exceptionOrNull()?.let { if (it is CancellationException) throw it }
                     Timber.tag("SpotifyMatching").d(
                         "RETRY [%s] useAccountContext=false: query='%s', err=%s",
                         mode,
@@ -377,6 +383,7 @@ object SpotifyPlaybackResolver {
                         results = fallbackResults
                     } else {
                         val error = fallbackResults.exceptionOrNull() ?: results.exceptionOrNull()
+                        if (error is CancellationException) throw error
                         lastFailure.set(error)
                         failedSearches.incrementAndGet()
                     }
@@ -479,6 +486,10 @@ object SpotifyPlaybackResolver {
                                 trackArtists = artistsList,
                                 trackAlbum = track.album?.name,
                                 decide = ::decide,
+                                onFetchFailure = {
+                                    lastFailure.set(it)
+                                    failedSearches.incrementAndGet()
+                                },
                                 fetchAlbumSongs = { browseId ->
                                     YouTube.album(browseId).map { it.songs }
                                 },
@@ -723,6 +734,7 @@ internal suspend fun resolveFromAlbumCandidates(
     trackArtists: List<String>,
     trackAlbum: String?,
     decide: (List<SongItem>) -> SpotifySearchScorer.CandidateDecision<SongItem>?,
+    onFetchFailure: (Exception) -> Unit = {},
     fetchAlbumSongs: suspend (String) -> Result<List<SongItem>>,
 ): SpotifySearchScorer.CandidateDecision<SongItem>? {
     val distinctAlbums = albumCandidates.distinctBy { it.browseId }
@@ -754,20 +766,11 @@ internal suspend fun resolveFromAlbumCandidates(
     for (album in matchingAlbums) {
         val songs =
             try {
-                val result = fetchAlbumSongs(album.browseId)
-                if (result.isFailure) {
-                    Timber.tag("SpotifyMatching").w(
-                        result.exceptionOrNull(),
-                        "ALBUM FALLBACK: failed to open browseId=%s title='%s'",
-                        album.browseId,
-                        album.title,
-                    )
-                    continue
-                }
-                result.getOrNull().orEmpty()
+                fetchAlbumSongs(album.browseId).getOrThrow()
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
+                onFetchFailure(e)
                 Timber.tag("SpotifyMatching").w(
                     e,
                     "ALBUM FALLBACK: failed to open browseId=%s title='%s'",

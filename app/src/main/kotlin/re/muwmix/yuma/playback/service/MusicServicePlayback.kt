@@ -32,6 +32,8 @@ import re.muwmix.yuma.extensions.findNextMediaItemById
 import re.muwmix.yuma.innertube.YouTube
 import re.muwmix.yuma.playback.MusicService
 import re.muwmix.yuma.playback.PlaybackConstants
+import re.muwmix.yuma.playback.recovery.SpotifyLookupCancelled
+import re.muwmix.yuma.playback.recovery.SpotifyLookupFailure
 import re.muwmix.yuma.playback.crossfade.cancelCrossfade
 import re.muwmix.yuma.playback.crossfade.isTrackFullyCached
 import re.muwmix.yuma.playback.engine.LEGACY_FLAC_CACHE_KEY_PREFIX
@@ -64,7 +66,6 @@ import re.muwmix.yuma.utils.StreamUrlCache
 import re.muwmix.yuma.utils.get
 import timber.log.Timber
 import java.io.IOException
-import java.io.InterruptedIOException
 
 internal fun MusicService.resolvePlaybackDataSpec(
     dataSpec: DataSpec,
@@ -78,20 +79,24 @@ internal fun MusicService.resolvePlaybackDataSpec(
             try {
                 SpotifyPlaceholders.resolveBlocking(mediaId, database, force = true)?.id
             } catch (e: InterruptedException) {
-                throw InterruptedIOException("Placeholder match cancelled").apply { initCause(e) }
+                throw SpotifyLookupCancelled(e)
             } catch (e: CancellationException) {
-                throw InterruptedIOException("Placeholder match cancelled").apply { initCause(e) }
+                throw SpotifyLookupCancelled(e)
             } catch (e: IOException) {
-                if (isNetworkConnected.value) {
-                    SpotifyPlaceholders.markUnmatched(mediaId)
-                }
                 throw PlaybackException(
                     "Network error resolving $mediaId",
-                    e,
+                    SpotifyLookupFailure(mediaId, e),
                     PlaybackException.ERROR_CODE_IO_UNSPECIFIED,
                 )
             } ?: run {
-                SpotifyPlaceholders.markUnmatched(mediaId)
+                // Only a completed lookup in resolveUncached can confirm a miss.
+                if (!SpotifyPlaceholders.isKnownUnmatched(mediaId)) {
+                    throw PlaybackException(
+                        "Spotify metadata unavailable for $mediaId",
+                        SpotifyLookupFailure(mediaId, null),
+                        PlaybackException.ERROR_CODE_IO_UNSPECIFIED,
+                    )
+                }
                 throw PlaybackException(
                     "No YouTube match for $mediaId",
                     null,

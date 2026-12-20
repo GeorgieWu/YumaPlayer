@@ -170,14 +170,6 @@ internal object PlaybackCandidateUrlResolver {
             )
         }
 
-        StreamUrlCache.putCachedStreamUrl(
-            mediaId = videoId,
-            url = streamUrl,
-            itag = format.itag,
-            expiresInSeconds = streamExpiresInSeconds,
-            authFingerprint = authState.fingerprint,
-        )
-
         val finalResponse = streamPlayerResponse ?: metadataPlayerResponse
         return PlaybackData(
             finalResponse.playerConfig?.audioConfig,
