@@ -1,9 +1,12 @@
 package re.muwmix.yuma.spotify
 
+import re.muwmix.yuma.models.MediaMetadata
+import re.muwmix.yuma.models.toSong
 import re.muwmix.yuma.spotify.matching.SpotifySearchScorer
 import re.muwmix.yuma.spotify.matching.TrackMatcher
 import re.muwmix.yuma.spotify.matching.TrackQuery
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -38,16 +41,32 @@ class SpacedArtistNameTest {
         assertEquals(null, fallback?.accepted)
     }
 
+    private fun track(artist: String, seconds: Int = 200) =
+        MediaMetadata(artist, "veil", listOf(MediaMetadata.Artist(artist, artist)), seconds)
+
     @Test
     fun japaneseOnlyArtistStillMatchesItsRomanisedName() {
-        val scorer = SpotifySearchScorer(TrackMatcher())
-        assertTrue(
-            scorer.hasArtistEvidence(
-                trackArtists = listOf("須田景凪"),
-                candidateTitle = "veil",
-                candidateArtists = listOf("Keina Suda"),
-            ),
-        )
+        val local = track("Keina Suda", 202).toSong()
+        assertEquals(local, SpotifyPlaceholders.selectLocalSong(track("須田景凪"), listOf(local)))
+    }
+
+    @Test
+    fun crossScriptLocalMatchRequiresSameTitleAndKnownDurationWithinTwoSeconds() {
+        val source = track("須田景凪")
+        val candidate = track("Keina Suda")
+        for (other in listOf(candidate.copy(title = "Different"), candidate.copy(duration = -1), candidate.copy(duration = 203))) {
+            assertNull(SpotifyPlaceholders.selectLocalSong(source, listOf(other.toSong())))
+        }
+        assertNull(SpotifyPlaceholders.selectLocalSong(source.copy(duration = 0), listOf(candidate.toSong())))
+    }
+
+    @Test
+    fun localMatchPrefersDirectCreditAndRejectsAmbiguousTransliterations() {
+        val source = track("須田景凪")
+        val candidates = listOf(track("Keina Suda").toSong(), track("Another Singer").toSong())
+        assertNull(SpotifyPlaceholders.selectLocalSong(source, candidates))
+        val direct = source.toSong()
+        assertEquals(direct, SpotifyPlaceholders.selectLocalSong(source, candidates + direct))
     }
 
     @Test

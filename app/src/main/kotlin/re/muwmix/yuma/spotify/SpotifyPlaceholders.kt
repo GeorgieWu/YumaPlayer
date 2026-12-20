@@ -16,6 +16,7 @@ import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
 import re.muwmix.yuma.db.MusicDatabase
+import re.muwmix.yuma.db.entities.Song
 import re.muwmix.yuma.models.MediaMetadata
 import re.muwmix.yuma.models.toMediaMetadata
 import re.muwmix.yuma.spotify.mapping.SpotifyEntityMapper
@@ -29,6 +30,7 @@ import re.muwmix.yuma.utils.LikeSourceResolver
 import timber.log.Timber
 import java.io.IOException
 import java.util.concurrent.ConcurrentHashMap
+import kotlin.math.abs
 import kotlin.time.Duration.Companion.milliseconds
 
 const val SPOTIFY_PLACEHOLDER_PREFIX = "spotify:"
@@ -210,16 +212,27 @@ object SpotifyPlaceholders {
             throw IOException("Matching $placeholderId took longer than ${RESOLVE_TIMEOUT_MS / 1000} s", e)
         }
 
-    private fun findOnDevice(
+    internal fun selectLocalSong(
         source: MediaMetadata,
-        database: MusicDatabase,
-    ): MediaMetadata? {
+        candidates: List<Song>,
+    ): Song? {
         val artists = source.artists.map { it.name }.filter { it.isNotBlank() }
-        return database
-            .localSongsByTitle(source.title)
-            .firstOrNull { song ->
-                artists.isEmpty() || localFileScorer.hasArtistEvidence(artists, song.song.title, song.artists.map { it.name })
-            }?.toMediaMetadata()
+        val sameTitle = candidates.filter { it.title.equals(source.title, ignoreCase = true) }
+        if (artists.isEmpty()) return sameTitle.firstOrNull()
+        // Prefer a matching credit over a possible transliteration, regardless of database order.
+        sameTitle.firstOrNull { song ->
+            localFileScorer.hasArtistEvidence(artists, song.title, song.artists.map { it.name })
+        }?.let { return it }
+        if (source.duration <= 0) return null
+        return sameTitle.singleOrNull { song ->
+            song.song.duration > 0 && localFileScorer.hasArtistEvidence(
+                trackArtists = artists,
+                candidateTitle = song.title,
+                candidateArtists = song.artists.map { it.name },
+                titleSim = 1.0,
+                durDelta = abs(source.duration.toLong() - song.song.duration),
+            )
+        }
     }
 
     private val localFileScorer = SpotifySearchScorer(TrackMatcher())
@@ -252,7 +265,7 @@ object SpotifyPlaceholders {
     ): MediaMetadata? {
         val source = lookupOrRecoverMetadata(placeholderId, database) ?: return null
         if (placeholderId.startsWith(SPOTIFY_LOCAL_FILE_PLACEHOLDER_PREFIX)) {
-            findOnDevice(source, database)?.let { return it }
+            selectLocalSong(source, database.localSongsByTitle(source.title))?.let { return it.toMediaMetadata() }
         }
         val resolved =
             SpotifyPlaybackResolver.resolveToMetadata(
