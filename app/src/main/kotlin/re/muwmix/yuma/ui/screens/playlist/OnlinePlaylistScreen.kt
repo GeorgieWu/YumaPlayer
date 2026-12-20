@@ -75,7 +75,7 @@ fun OnlinePlaylistScreen(
     val playerConnection = LocalPlayerConnection.current ?: return
     val isPlaying by playerConnection.isPlaying.collectAsStateWithLifecycle()
     val mediaMetadata by playerConnection.mediaMetadata.collectAsStateWithLifecycle()
-    val queueOriginRoute by playerConnection.queueOriginRoute.collectAsStateWithLifecycle()
+    val queueOriginRoute = playerConnection.queueSnapshot.collectAsStateWithLifecycle().value.originRoute
 
     val playlist by viewModel.playlist.collectAsStateWithLifecycle()
     val songs by viewModel.playlistSongs.collectAsStateWithLifecycle()

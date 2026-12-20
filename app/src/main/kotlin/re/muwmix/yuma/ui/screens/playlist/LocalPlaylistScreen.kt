@@ -86,7 +86,7 @@ fun LocalPlaylistScreen(
     val playerConnection = LocalPlayerConnection.current ?: return
     val isPlaying by playerConnection.isPlaying.collectAsStateWithLifecycle()
     val mediaMetadata by playerConnection.mediaMetadata.collectAsStateWithLifecycle()
-    val queueTitle by playerConnection.queueTitle.collectAsStateWithLifecycle()
+    val queueTitle = playerConnection.queueSnapshot.collectAsStateWithLifecycle().value.title
 
     val playlist by viewModel.playlist.collectAsStateWithLifecycle()
     val songs by viewModel.playlistSongs.collectAsStateWithLifecycle()

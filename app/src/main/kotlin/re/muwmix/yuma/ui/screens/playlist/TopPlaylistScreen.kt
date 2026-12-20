@@ -155,7 +155,7 @@ fun TopPlaylistScreen(
     val playerConnection = LocalPlayerConnection.current ?: return
     val isPlaying by playerConnection.isPlaying.collectAsState()
     val mediaMetadata by playerConnection.mediaMetadata.collectAsState()
-    val queueTitle by playerConnection.queueTitle.collectAsState()
+    val queueTitle = playerConnection.queueSnapshot.collectAsState().value.title
     val maxSize = viewModel.top
 
     val songs by viewModel.topSongs.collectAsState(null)

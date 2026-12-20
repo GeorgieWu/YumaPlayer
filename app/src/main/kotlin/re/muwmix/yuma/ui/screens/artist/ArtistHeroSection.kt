@@ -167,8 +167,9 @@ fun ArtistHeroContent(
         val queueTitle = libraryArtist?.artist?.name ?: artistName ?: defaultArtistName
 
         val isPlaying by playerConnection.isPlaying.collectAsStateWithLifecycle()
-        val currentQueueTitle by playerConnection.queueTitle.collectAsStateWithLifecycle()
-        val currentQueueOriginRoute by playerConnection.queueOriginRoute.collectAsStateWithLifecycle()
+        val queueSnapshot = playerConnection.queueSnapshot.collectAsStateWithLifecycle().value
+        val currentQueueTitle = queueSnapshot.title
+        val currentQueueOriginRoute = queueSnapshot.originRoute
         val playPlaylistRoute = playEndpoint?.playlistId?.let { "online_playlist/$it" }
         val shufflePlaylistRoute = artistPage?.artist?.shuffleEndpoint?.playlistId?.let { "online_playlist/$it" }
         val isThisArtistActive =

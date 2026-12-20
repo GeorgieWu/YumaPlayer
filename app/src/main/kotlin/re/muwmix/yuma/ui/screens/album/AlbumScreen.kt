@@ -85,7 +85,7 @@ fun AlbumScreen(
 
     val isPlaying by playerConnection.isPlaying.collectAsStateWithLifecycle()
     val mediaMetadata by playerConnection.mediaMetadata.collectAsStateWithLifecycle()
-    val queueOriginRoute by playerConnection.queueOriginRoute.collectAsStateWithLifecycle()
+    val queueOriginRoute = playerConnection.queueSnapshot.collectAsStateWithLifecycle().value.originRoute
 
     val albumWithSongs by viewModel.albumWithSongs.collectAsStateWithLifecycle()
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()

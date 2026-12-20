@@ -105,8 +105,9 @@ fun SpotifyAlbumScreen(
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val isPlaying by playerConnection.isPlaying.collectAsStateWithLifecycle()
     val mediaMetadata by playerConnection.mediaMetadata.collectAsStateWithLifecycle()
-    val queueTitle by playerConnection.queueTitle.collectAsStateWithLifecycle()
-    val queueOriginRoute by playerConnection.queueOriginRoute.collectAsStateWithLifecycle()
+    val queueSnapshot = playerConnection.queueSnapshot.collectAsStateWithLifecycle().value
+    val queueTitle = queueSnapshot.title
+    val queueOriginRoute = queueSnapshot.originRoute
     val (disableBlur) = rememberPreference(DisableBlurKey, false)
     val swipeEnabled by rememberPreference(SwipeToSongKey, defaultValue = false)
     val coroutineScope = rememberCoroutineScope()

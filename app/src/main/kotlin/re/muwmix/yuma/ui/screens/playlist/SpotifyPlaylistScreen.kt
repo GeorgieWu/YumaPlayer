@@ -130,10 +130,9 @@ fun SpotifyPlaylistScreen(
         ?: remember { mutableStateOf(false) }
     val mediaMetadata by playerConnection?.mediaMetadata?.collectAsStateWithLifecycle()
         ?: remember { mutableStateOf<MediaMetadata?>(null) }
-    val queueTitle by playerConnection?.queueTitle?.collectAsStateWithLifecycle()
-        ?: remember { mutableStateOf<String?>(null) }
-    val queueOriginRoute by playerConnection?.queueOriginRoute?.collectAsStateWithLifecycle()
-        ?: remember { mutableStateOf<String?>(null) }
+    val queueSnapshot = playerConnection?.queueSnapshot?.collectAsStateWithLifecycle()?.value
+    val queueTitle = queueSnapshot?.title
+    val queueOriginRoute = queueSnapshot?.originRoute
     val playlist = state.playlist
     val tracks = state.tracks
     val lazyListState = rememberLazyListState()

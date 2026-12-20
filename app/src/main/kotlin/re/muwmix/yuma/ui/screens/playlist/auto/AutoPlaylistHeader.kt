@@ -194,7 +194,7 @@ internal fun AutoPlaylistHeader(
             val queueLabel = stringResource(R.string.add_to_queue)
 
             val isPlaying by playerConnection.isPlaying.collectAsStateWithLifecycle()
-            val queueTitle by playerConnection.queueTitle.collectAsStateWithLifecycle()
+            val queueTitle = playerConnection.queueSnapshot.collectAsStateWithLifecycle().value.title
             val isThisPlaylistActive = queueTitle != null && queueTitle == playlist && songs.isNotEmpty()
             val isThisPlaylistPlaying = isThisPlaylistActive && isPlaying
 
