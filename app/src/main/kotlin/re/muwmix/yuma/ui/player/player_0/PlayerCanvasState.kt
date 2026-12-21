@@ -15,6 +15,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import re.muwmix.yuma.canvas.CanvasSource
 import re.muwmix.yuma.canvas.models.CanvasArtwork
@@ -22,8 +23,11 @@ import re.muwmix.yuma.constants.ArchiveTuneCanvasKey
 import re.muwmix.yuma.constants.CanvasSourceKey
 import re.muwmix.yuma.ui.player.CanvasArtworkPlaybackCache
 import re.muwmix.yuma.ui.player.resolveCanvasArtworkForPlayback
+import re.muwmix.yuma.utils.rememberLowDataModeActive
 import re.muwmix.yuma.utils.rememberPreference
 import timber.log.Timber
+
+private const val CanvasNetworkLookupDebounceMs = 350L
 
 @Stable
 class PlayerCanvasState internal constructor(
@@ -51,6 +55,7 @@ fun rememberPlayerCanvasState(
     suppressCanvas: Boolean = false,
 ): PlayerCanvasState {
     val (isCanvasEnabled) = rememberPreference(ArchiveTuneCanvasKey, defaultValue = false)
+    val isLowDataModeBlocked = rememberLowDataModeActive()
     val (canvasSourcePreference) = rememberPreference(CanvasSourceKey, defaultValue = CanvasSource.ALL.name)
     val canvasSource = remember(canvasSourcePreference) { CanvasSource.fromPreference(canvasSourcePreference) }
     val effectiveCanvasEnabled = isCanvasEnabled && !suppressCanvas
@@ -62,7 +67,7 @@ fun rememberPlayerCanvasState(
     val currentTitle by rememberUpdatedState(songTitle)
     val currentArtist by rememberUpdatedState(artistName)
 
-    LaunchedEffect(isCanvasEnabled, suppressCanvas, canvasSource, mediaId, hasMetadata) {
+    LaunchedEffect(isCanvasEnabled, suppressCanvas, canvasSource, mediaId, hasMetadata, isLowDataModeBlocked) {
         Timber.tag("PlayerCanvas").d("Lookup trigger: isCanvasEnabled=$isCanvasEnabled, suppressCanvas=$suppressCanvas, source=$canvasSource, mediaId=$mediaId, title=$currentTitle, artist=$currentArtist")
         if (suppressCanvas) {
             canvasState.artwork = null
@@ -100,7 +105,10 @@ fun rememberPlayerCanvasState(
         }
 
         canvasState.artwork = null
-        Timber.tag("PlayerCanvas").d("Cache miss, resolving from network for '$currentTitle' by '$currentArtist' (mediaId=$mediaId, source=$canvasSource)...")
+        if (!isLowDataModeBlocked) {
+            delay(CanvasNetworkLookupDebounceMs)
+        }
+        Timber.tag("PlayerCanvas").d("Cache miss, resolving for '$currentTitle' by '$currentArtist' (mediaId=$mediaId, source=$canvasSource, allowNetwork=${!isLowDataModeBlocked})...")
         val resolved =
             resolveCanvasArtworkForPlayback(
                 mediaId = mediaId,
@@ -108,7 +116,7 @@ fun rememberPlayerCanvasState(
                 artistNameRaw = currentArtist ?: "",
                 storefront = "us",
                 requireVertical = false,
-                allowNetwork = true,
+                allowNetwork = !isLowDataModeBlocked,
                 source = canvasSource,
             )
         Timber.tag("PlayerCanvas").i("Resolved result for $mediaId: ${if (resolved != null) "primaryUrl=${resolved.preferredAnimationUrl}, videoUrl=${resolved.videoUrl}" else "null"}")

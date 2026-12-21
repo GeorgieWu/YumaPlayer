@@ -484,6 +484,7 @@ class PlayerEngineHolder(private val network: () -> Long? = { null }) {
     }
 
     fun releasePlayer() {
+        crossmixProcessorByPlayer.remove(player)
         player.release()
     }
 }

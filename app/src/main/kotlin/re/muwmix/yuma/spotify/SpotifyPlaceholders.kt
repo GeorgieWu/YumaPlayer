@@ -205,8 +205,14 @@ object SpotifyPlaceholders {
         } catch (_: IOException) {
             null
         } ?: SpotifyPlaybackResolver.cachedYouTubeId(mediaId)
-        return resolvedId?.takeIf { it.isNotBlank() && ':' !in it && '/' !in it }
+        return resolvedId?.takeIf(::isRemoteVideoId)
     }
+
+    private fun isRemoteVideoId(id: String) = id.isNotBlank() && ':' !in id && '/' !in id
+
+    /** Local files and unresolved placeholders cannot be sent as video IDs. */
+    internal suspend fun remoteVideoIdFor(mediaId: String): String? =
+        youtubeIdFor(mediaId).takeIf(::isRemoteVideoId)
 
     suspend fun youtubeIdFor(mediaId: String): String {
         if (!isPlaceholder(mediaId)) return mediaId

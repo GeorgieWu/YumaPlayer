@@ -101,6 +101,13 @@ fun SpotifyHomeScreen(
     val haptics = rememberYumaHaptics()
     val screenState by viewModel.screenState.collectAsStateWithLifecycle()
     val isRefreshing by viewModel.isRefreshing.collectAsStateWithLifecycle()
+    val isPlayingState = playerConnection.isPlaying.collectAsStateWithLifecycle()
+    val mediaMetadataState = playerConnection.mediaMetadata.collectAsStateWithLifecycle()
+    val queueState = playerConnection.queueSnapshot.collectAsStateWithLifecycle()
+    val isPlayingProvider = remember(isPlayingState) { { isPlayingState.value } }
+    val mediaMetadataProvider = remember(mediaMetadataState) { { mediaMetadataState.value } }
+    val queueTitleProvider = remember(queueState) { { queueState.value.title } }
+    val queueOriginRouteProvider = remember(queueState) { { queueState.value.originRoute } }
     val lazyListState = rememberLazyListState()
     val revealSeenState = rememberRevealSeenState()
     val (spotifyAccountName) = rememberPreference(SpotifyAccountNameKey, "")
@@ -340,6 +347,8 @@ fun SpotifyHomeScreen(
                                         SpotifyTrackSectionRow(
                                             tracks = section.tracks,
                                             horizontalItemWidth = 240.dp,
+                                            isPlayingProvider = isPlayingProvider,
+                                            mediaMetadataProvider = mediaMetadataProvider,
                                             likedKeys = likedKeys,
                                             onToggleLike = { track ->
                                                 scope.launch(Dispatchers.IO) {
@@ -406,6 +415,10 @@ fun SpotifyHomeScreen(
                                             albums = section.albums,
                                             onAlbumClick = { album -> navController.navigate("spotify_album/${album.id}") },
                                             onPlayAlbum = onPlayAlbum,
+                                            isPlayingProvider = isPlayingProvider,
+                                            mediaMetadataProvider = mediaMetadataProvider,
+                                            queueTitleProvider = queueTitleProvider,
+                                            queueOriginRouteProvider = queueOriginRouteProvider,
                                             onAlbumLongClick = { album ->
                                                 haptics.longPress()
                                                 menuState.show {
@@ -428,6 +441,10 @@ fun SpotifyHomeScreen(
                                                 navController.navigate("spotify_playlist/${playlist.id}")
                                             },
                                             onPlayPlaylist = onPlayPlaylist,
+                                            isPlayingProvider = isPlayingProvider,
+                                            mediaMetadataProvider = mediaMetadataProvider,
+                                            queueTitleProvider = queueTitleProvider,
+                                            queueOriginRouteProvider = queueOriginRouteProvider,
                                             onPlaylistLongClick = { playlist ->
                                                 haptics.longPress()
                                                 menuState.show {

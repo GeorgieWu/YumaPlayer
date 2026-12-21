@@ -97,13 +97,27 @@ class CanvasPlaybackLifecycleTest {
     fun controllerFirstFrameSetsVideoReadyAndStartsPlaybackIfPlaying() {
         val calls = mutableListOf<String>()
         val player = recordingPlayer(calls)
-        val controller = CanvasPlaybackController(player = player)
+        val controller = CanvasPlaybackController(player = player, initialUrl = "https://example.com/active.mp4")
 
         assertFalse(controller.isVideoReady)
         controller.handleFirstFrameRendered(isPlaying = true, isStarted = true)
 
         assertTrue(controller.isVideoReady)
         assertEquals(listOf("play"), calls)
+    }
+
+    @Test
+    fun lateFrameAfterClearCannotRestartCanvas() {
+        val calls = mutableListOf<String>()
+        val controller = CanvasPlaybackController(
+            player = recordingPlayer(calls),
+            initialUrl = "https://example.com/previous.mp4",
+        )
+        controller.clear()
+        controller.handleFirstFrameRendered(isPlaying = true, isStarted = true)
+
+        assertFalse(controller.isVideoReady)
+        assertEquals(listOf("stop", "clearMediaItems"), calls)
     }
 
     @Test
@@ -122,7 +136,7 @@ class CanvasPlaybackLifecycleTest {
                 Player::class.java.classLoader,
                 arrayOf(Player::class.java),
             ) { _, method, _ ->
-                calls += method.name
+                if (method.name != "getCurrentMediaItem") calls += method.name
                 null
             },
         )

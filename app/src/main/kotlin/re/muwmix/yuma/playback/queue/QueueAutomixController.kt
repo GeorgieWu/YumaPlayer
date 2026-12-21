@@ -39,10 +39,31 @@ import re.muwmix.yuma.playback.queues.YouTubeQueue
 import re.muwmix.yuma.playback.queues.filterBlockedArtists
 import re.muwmix.yuma.spotify.SpotifyPlaceholders
 import re.muwmix.yuma.together.TogetherSessionState
+import re.muwmix.yuma.utils.LikeSourceResolver
 import re.muwmix.yuma.utils.get
 import re.muwmix.yuma.utils.isLocalMediaId
 import timber.log.Timber
 import java.util.Collections
+
+/** Deduplicate against known mappings only. Never start a search for every queued track. */
+internal fun radioExclusionIds(
+    seedId: String,
+    queuedIds: List<String>,
+    database: MusicDatabase?,
+): Set<String> = buildSet {
+    add(seedId)
+    addAll(queuedIds)
+    if (database != null) {
+        val spotifyIds = queuedIds.asSequence()
+            .filter(SpotifyPlaceholders::isPlaceholder)
+            .mapNotNull(LikeSourceResolver::extractCleanSpotifyId)
+            .distinct()
+            .toList()
+        if (spotifyIds.isNotEmpty()) {
+            database.getSpotifyMatches(spotifyIds).forEach { add(it.youtubeId) }
+        }
+    }
+}
 
 @OptIn(UnstableApi::class)
 internal class QueueAutomixController(
@@ -144,9 +165,10 @@ internal class QueueAutomixController(
                 Timber.e(throwable, "Failed to start radio seamlessly")
             },
         ) {
+            val resolvedSeedId = SpotifyPlaceholders.remoteVideoIdFor(currentMediaId) ?: return@launch
             val radioQueue =
                 YouTubeQueue(
-                    endpoint = WatchEndpoint(videoId = SpotifyPlaceholders.youtubeIdFor(currentMediaId)),
+                    endpoint = WatchEndpoint(videoId = resolvedSeedId),
                     followAutomixPreview = true,
                 )
             val ds = effectiveDataStore
@@ -186,7 +208,7 @@ internal class QueueAutomixController(
 
             val radioItems =
                 initialStatus.items.filter { item ->
-                    item.mediaId != currentMediaId
+                    item.mediaId != currentMediaId && item.mediaId != resolvedSeedId
                 }
 
             if (radioItems.isNotEmpty()) {
@@ -259,7 +281,7 @@ internal class QueueAutomixController(
         val job =
             scope.launch(start = CoroutineStart.LAZY, context = SilentHandler) {
                 try {
-                    val seedId = SpotifyPlaceholders.youtubeIdFor(currentMeta.id)
+                    val seedId = SpotifyPlaceholders.remoteVideoIdFor(currentMeta.id) ?: return@launch
                     val radioQueue = YouTubeQueue(WatchEndpoint(videoId = seedId), followAutomixPreview = true)
                     val ds = effectiveDataStore
                     val autoLoadMore = ds?.get(AutoLoadMoreKey, true) ?: true
@@ -292,8 +314,16 @@ internal class QueueAutomixController(
                                 }
                         }
                     if (!isActive) return@launch
+                    val queuedIds = List(delegate.getMediaItemCount()) { delegate.getMediaItemAt(it).mediaId }
+                    val existingIds = withContext(ioDispatcher) {
+                        radioExclusionIds(seedId, queuedIds, database)
+                    }
                     val currentActive = delegate.getActiveQueue()
                     if (currentActive !== targetQueue) return@launch
+                    if (delegate.getCurrentMetadata()?.id != currentMeta.id ||
+                        delegate.getMediaItemCount() != queuedIds.size ||
+                        queuedIds.indices.any { delegate.getMediaItemAt(it).mediaId != queuedIds[it] }
+                    ) return@launch
                     if (currentActive.isContextQueue) {
                         if (!currentActive.isFullyLoaded || currentActive.isLoadFailed || currentActive.isContextLoading || currentActive.hasPendingContextItems || currentActive.hasNextPage()) {
                             return@launch
@@ -303,9 +333,7 @@ internal class QueueAutomixController(
                         }
                     }
 
-                    val count = delegate.getMediaItemCount()
-                    val existingIds = (0 until count).map { delegate.getMediaItemAt(it).mediaId }.toSet()
-                    val newItems = status.items.filter { it.mediaId !in existingIds }
+                    val newItems = status.items.filter { it.mediaId !in existingIds }.distinctBy { it.mediaId }
 
                     val wasEndedBeforeMutation = delegate.getPlaybackState() == Player.STATE_ENDED
 
