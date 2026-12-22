@@ -43,6 +43,26 @@ class QueuePersistenceStoreTest {
     }
 
     @Test
+    fun capturedSaveCannotRestoreClearedQueueOrOverwriteItsReplacement() = runTest(dispatcher) {
+        var current = snapshot("first", 750L)
+        val delegate = mockk<QueuePersistenceStore.Delegate>()
+        every { delegate.isRestoringPersistentState() } returns false
+        every { delegate.getSaveSnapshot() } answers { current }
+        val store = QueuePersistenceStore(temp.root, mockk(), this, dispatcher, delegate = delegate)
+        val pendingSave = checkNotNull(store.captureSaveAction())
+
+        store.clearPersistedQueueFiles()
+        current = snapshot("second", 0L)
+        store.saveQueueToDisk(immediate = true)
+        pendingSave()
+
+        val queue = store.readPersistentObject<PersistQueue>(QueuePersistenceStore.PERSISTENT_QUEUE_FILE)
+        val state = store.readPersistentObject<PersistPlayerState>(QueuePersistenceStore.PERSISTENT_PLAYER_STATE_FILE)
+        assertEquals("second", queue?.items?.single()?.id)
+        assertEquals(0L, state?.currentPosition)
+    }
+
+    @Test
     fun failedSaveRetriesAndQueueReplacementResetsPositionEvenWithinOneSecond() = runTest(dispatcher) {
         var current = snapshot("first", 750L)
         val delegate = mockk<QueuePersistenceStore.Delegate>()

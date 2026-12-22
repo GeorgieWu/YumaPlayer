@@ -36,6 +36,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -49,7 +50,6 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import re.muwmix.yuma.app.init.SplashGate
@@ -183,10 +183,12 @@ class MusicServiceLifecycle(
         fun clearQueuePersistenceFiles()
         fun triggerServerQueueSyncOnStartup()
         suspend fun saveQueueToStorage()
+        fun captureQueueSaveAction(): (suspend () -> Unit)?
 
         fun startForegroundPlaybackService(): Boolean
         fun stopForegroundService()
         fun stopSelfService()
+        fun pauseAllPlayersAndStopSelfService()
         fun startSelfService()
         fun registerBluetoothReceiver(receiver: BroadcastReceiver)
         fun unregisterBluetoothReceiver(receiver: BroadcastReceiver)
@@ -746,17 +748,7 @@ class MusicServiceLifecycle(
         } catch (_: Exception) {
         }
         try {
-            if (delegate.dataStore.get(PersistentQueueKey, true) && delegate.player.mediaItemCount > 0) {
-                val saved = runBlocking {
-                    withTimeoutOrNull(1_500L) {
-                        delegate.saveQueueToStorage()
-                        true
-                    } == true
-                }
-                if (!saved) {
-                    Timber.tag("MusicServiceLifecycle").w("Timed out saving queue in onDestroy after 1500ms")
-                }
-            }
+            persistQueueSnapshotAsync(captureQueueSaveIfPersistent(delegate.player))
         } catch (e: Exception) {
             Timber.tag("MusicServiceLifecycle").w(e, "Failed to save queue in onDestroy")
         }
@@ -800,6 +792,44 @@ class MusicServiceLifecycle(
         cancelIdleStop()
     }
 
+    private fun captureQueueSaveIfPersistent(player: Player): (suspend () -> Unit)? =
+        if (delegate.dataStore.get(PersistentQueueKey, true) && player.mediaItemCount > 0) {
+            delegate.captureQueueSaveAction()
+        } else {
+            null
+        }
+
+    private fun persistQueueSnapshotAsync(
+        saveAction: (suspend () -> Unit)?,
+        onCompleteOnMain: (() -> Unit)? = null,
+    ) {
+        if (saveAction == null) {
+            onCompleteOnMain?.invoke()
+            return
+        }
+        queuePersistenceScope.launch {
+            try {
+                val saved = withTimeoutOrNull(1_500L) {
+                    saveAction()
+                    true
+                } == true
+                if (!saved) {
+                    Timber.tag("MusicServiceLifecycle").w("Timed out saving queue in onTaskRemoved after 1500ms")
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Timber.tag("MusicServiceLifecycle").w(e, "Failed to save queue in onTaskRemoved")
+            } finally {
+                if (onCompleteOnMain != null) {
+                    withContext(Dispatchers.Main) {
+                        onCompleteOnMain()
+                    }
+                }
+            }
+        }
+    }
+
     fun onTaskRemoved(rootIntent: Intent?) {
         val stopMusicOnTaskClearEnabled = delegate.dataStore.get(StopMusicOnTaskClearKey, false)
 
@@ -810,13 +840,22 @@ class MusicServiceLifecycle(
 
             if (PlaybackConstants.shouldStopServiceOnTaskRemoved(stopMusicOnTaskClearEnabled, isHostSessionActive, isPlaybackInactive)) {
                 if (stopMusicOnTaskClearEnabled) {
+                    val saveAction = captureQueueSaveIfPersistent(player)
                     delegate.setDiscordServiceStopping(true)
                     delegate.dispatchDiscordSync(
                         reason = "task_removed_stop_music_on_task_clear",
                         force = true,
                     )
-                    runCatching { delegate.stopAndClearPlaybackSession(clearPersistentState = true) }
-                    stopForegroundAndSelf()
+                    runCatching { delegate.cancelPlayerCrossfade(resetVolume = false, resetPauseAtEnd = true) }
+                    runCatching { player.pause() }
+                    runCatching { player.stop() }
+                    cancelIdleStop()
+                    delegate.stopForegroundService()
+                    hasCalledStartForeground = false
+                    persistQueueSnapshotAsync(saveAction) {
+                        runCatching { delegate.pauseAllPlayersAndStopSelfService() }
+                        delegate.stopSelfService()
+                    }
                     return
                 }
 
@@ -833,17 +872,7 @@ class MusicServiceLifecycle(
                 }
             }
 
-            if (delegate.dataStore.get(PersistentQueueKey, true) && player.mediaItemCount > 0) {
-                val saved = runBlocking {
-                    withTimeoutOrNull(1_500L) {
-                        delegate.saveQueueToStorage()
-                        true
-                    } == true
-                }
-                if (!saved) {
-                    Timber.tag("MusicServiceLifecycle").w("Timed out saving queue in onTaskRemoved after 1500ms")
-                }
-            }
+            persistQueueSnapshotAsync(captureQueueSaveIfPersistent(player))
         } catch (_: Exception) {
         }
     }
@@ -910,5 +939,9 @@ class MusicServiceLifecycle(
             ensureStartedAsForeground()
         }
         callSuper(keepInForeground)
+    }
+
+    private companion object {
+        val queuePersistenceScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     }
 }

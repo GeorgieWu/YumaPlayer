@@ -51,6 +51,7 @@ import re.muwmix.yuma.playback.resolvers.formatForSource
 import re.muwmix.yuma.playback.resolvers.getOrResolveContentLength
 import re.muwmix.yuma.playback.resolvers.isKeyFullyCached
 import re.muwmix.yuma.playback.resolvers.persistPlaybackFormat
+import re.muwmix.yuma.playback.resolvers.probeCompletedDownloadCache
 import re.muwmix.yuma.playback.resolvers.probeDiskCacheShortCircuit
 import re.muwmix.yuma.playback.resolvers.probeOppositeSourceDiskCache
 import re.muwmix.yuma.playback.resolvers.resolveArchiveTuneExtractorDataSpec
@@ -74,6 +75,22 @@ internal fun MusicService.resolvePlaybackDataSpec(
 ): DataSpec {
     if (dataSpec.uri.shouldBypassYouTubeResolver()) return dataSpec
     val mediaId = extractMediaIdFromCacheKey(dataSpec.key ?: return dataSpec)
+    val startTime = android.os.SystemClock.elapsedRealtime()
+    val currentSource = currentPlaybackSource
+
+    val downloadHit = probeCompletedDownloadCache(
+        dataSpec = dataSpec,
+        mediaId = mediaId,
+        currentSource = currentSource,
+        allowCacheShortCircuit = allowCacheShortCircuit,
+    )
+    if (downloadHit != null) {
+        Timber.tag("PlaybackTiming").i(
+            "[$mediaId] DOWNLOAD CACHE HIT! Short-circuit in ${android.os.SystemClock.elapsedRealtime() - startTime}ms"
+        )
+        return downloadHit
+    }
+
     if (SpotifyPlaceholders.isPlaceholder(mediaId)) {
         val youtubeId =
             try {
@@ -109,12 +126,10 @@ internal fun MusicService.resolvePlaybackDataSpec(
             preferMp4 = preferMp4,
         )
     }
-    val startTime = android.os.SystemClock.elapsedRealtime()
 
     Timber.tag("PlaybackTiming").i("[$mediaId] START resolvePlaybackDataSpec (allowCache=$allowCacheShortCircuit)")
 
     val authFingerprint = YouTube.currentPlaybackAuthState().fingerprint
-    val currentSource = currentPlaybackSource
 
     val memProbeStart = android.os.SystemClock.elapsedRealtime()
     val memoryUrl =
