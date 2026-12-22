@@ -1,5 +1,6 @@
 package re.muwmix.yuma.ui.screens.login
 
+import okhttp3.HttpUrl.Companion.toHttpUrl
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
@@ -10,6 +11,27 @@ class YouTubeLoginNavigationTest {
 
     private fun automatic(target: String) =
         loginNavigation(target, music, isMainFrame = true, hasGesture = false) { error("Do not parse automatic intents") }
+
+    @Test
+    fun loginStillReturnsToMusicFirst() {
+        val landing = DEFAULT_LOGIN_URL.toHttpUrl().queryParameter("continue")
+        assertEquals(music, loginWebUrl(landing))
+        assertEquals("https://m.youtube.com", YOUTUBE_LOGIN_FALLBACK.youTubeOrigin())
+    }
+
+    @Test
+    fun recoversOnceFromMainFrameStoreRedirectEvenBeforeFirstPageCommit() {
+        fun redirect(current: String?, main: Boolean = true, gesture: Boolean = false, allowed: Boolean = true) =
+            loginNavigation("https://$store", current, main, gesture, allowStoreFallback = allowed) { error("store") }
+
+        for (current in listOf(null, "about:blank", DEFAULT_LOGIN_URL, music)) {
+            assertEquals(LoginNavigation.OpenWebPage(YOUTUBE_LOGIN_FALLBACK), redirect(current))
+        }
+        assertEquals(LoginNavigation.Block, redirect(YOUTUBE_LOGIN_FALLBACK))
+        assertEquals(LoginNavigation.Block, redirect(music, main = false))
+        assertEquals(LoginNavigation.Block, redirect(music, gesture = true))
+        assertEquals(LoginNavigation.Block, redirect(music, allowed = false))
+    }
 
     @Test
     fun blocksMusicStoreAndAutomaticRedirects() {

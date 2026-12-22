@@ -322,6 +322,10 @@
     <string name="action_logout">登出</string>
     <string name="action_login">登录</string>
     <string name="login">登录</string>
+    <string name="youtube_login_load_failed">无法加载登录页，请检查网络连接。</string>
+    <string name="youtube_login_timeout">登录页加载超时。</string>
+    <string name="youtube_login_missing_channel">无法识别你的 YouTube 频道。</string>
+    <string name="youtube_login_verification_failed">无法验证你的 YouTube Music 账号。</string>
     <string name="not_logged_in">未登录</string>
     <string name="content_language">默认内容语言</string>
     <string name="content_country">默认内容国家</string>

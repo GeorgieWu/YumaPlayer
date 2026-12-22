@@ -10,6 +10,7 @@ import okhttp3.HttpUrl
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 
 internal const val DEFAULT_LOGIN_URL = "https://accounts.google.com/ServiceLogin?continue=https%3A%2F%2Fmusic.youtube.com"
+internal const val YOUTUBE_LOGIN_FALLBACK = "https://m.youtube.com/"
 
 private val HttpUrl.isYouTube: Boolean
     get() = host == "youtube.com" || host.endsWith(".youtube.com")
@@ -42,11 +43,19 @@ internal fun loginNavigation(
     current: String?,
     isMainFrame: Boolean,
     hasGesture: Boolean,
+    allowStoreFallback: Boolean = false,
     intentUrls: () -> List<String?>,
 ): LoginNavigation {
     val scheme = target.substringBefore(':').lowercase()
     if (scheme == "http" || scheme == "https") {
-        return if (target.toHttpUrlOrNull()?.isMusicStore == false) LoginNavigation.Continue else LoginNavigation.Block
+        val url = target.toHttpUrlOrNull() ?: return LoginNavigation.Block
+        if (!url.isMusicStore) return LoginNavigation.Continue
+        // Music can redirect Android browsers to Google Play before the first page commits.
+        return if (allowStoreFallback && isMainFrame && !hasGesture && loginWebUrl(current) != YOUTUBE_LOGIN_FALLBACK) {
+            LoginNavigation.OpenWebPage(YOUTUBE_LOGIN_FALLBACK)
+        } else {
+            LoginNavigation.Block
+        }
     }
     if (scheme in listOf("javascript", "data", "blob", "about")) return LoginNavigation.Continue
 

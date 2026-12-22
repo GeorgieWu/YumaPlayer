@@ -37,6 +37,23 @@ class LoginSessionCaptureTest {
     fun tearDown() = Dispatchers.resetMain()
 
     @Test
+    fun identicalSessionIsRetriedOnlyAfterExplicitRetry() = runTest(dispatcher) {
+        coEvery { login(any()) } returns Result.failure<YouTubeLoginSession>(IllegalStateException()) andThen success
+        repeat(2) {
+            model.onLoginPageCaptured("SAPISID=cookie", "visitor", "channel", null)
+            runCurrent()
+        }
+        assertTrue(model.screenState.value is LoginScreenState.Error)
+        coVerify(exactly = 1) { login(any()) }
+
+        model.resetFailedLogin()
+        model.onLoginPageCaptured("SAPISID=cookie", "visitor", "channel", null)
+        runCurrent()
+        assertTrue(model.screenState.value is LoginScreenState.Success)
+        coVerify(exactly = 2) { login(any()) }
+    }
+
+    @Test
     fun lateIdRestartsPendingVerificationOnlyOnce() = runTest(dispatcher) {
         var cancelled = false
         coEvery { login(match { it.cookie == "SAPISID=cookie" && it.dataSyncId == null }) } coAnswers {

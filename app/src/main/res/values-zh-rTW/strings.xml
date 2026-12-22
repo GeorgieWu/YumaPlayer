@@ -448,6 +448,10 @@
     <string name="action_logout">登出</string>
     <string name="action_login">登入</string>
     <string name="login">登入</string>
+    <string name="youtube_login_load_failed">無法載入登入頁面，請檢查網路連線。</string>
+    <string name="youtube_login_timeout">登入頁面載入逾時。</string>
+    <string name="youtube_login_missing_channel">無法辨識你的 YouTube 頻道。</string>
+    <string name="youtube_login_verification_failed">無法驗證你的 YouTube Music 帳戶。</string>
     <string name="not_logged_in">尚未登入</string>
     <string name="playback_confirmation_required">播放前需確認</string>
     <string name="playback_requires_youtube_music_confirmation">請確認 YouTube Music 正在播放，然後返回 Yuma。</string>

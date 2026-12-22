@@ -7,7 +7,9 @@
 package re.muwmix.yuma.ui.screens.login
 
 import android.content.Intent
+import android.graphics.Bitmap
 import android.webkit.CookieManager
+import android.webkit.WebResourceError
 import android.webkit.WebResourceRequest
 import android.webkit.WebView
 import android.webkit.WebViewClient
@@ -68,13 +70,25 @@ internal fun completeLoginCookie(origin: String, getCookie: (String) -> String?)
     return cookies.entries.joinToString("; ") { (key, value) -> "$key=$value" }
 }
 
-internal class YouTubeLoginWebViewClient(private val viewModel: LoginViewModel) : WebViewClient() {
+internal enum class LoginPageState { Loading, Visible, Failed, TimedOut }
+
+internal class YouTubeLoginWebViewClient(
+    private val viewModel: LoginViewModel,
+    private val onPageState: (LoginPageState) -> Unit,
+) : WebViewClient() {
     private val cookieManager = CookieManager.getInstance()
     private var extraction: Runnable? = null
+    private var usedStoreFallback = false
 
     override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
         val target = request.url.toString()
-        val action = loginNavigation(target, view.url, request.isForMainFrame, request.hasGesture()) {
+        val action = loginNavigation(
+            target,
+            view.url,
+            request.isForMainFrame,
+            request.hasGesture(),
+            allowStoreFallback = request.isRedirect && !usedStoreFallback,
+        ) {
             val intent = runCatching { Intent.parseUri(target, Intent.URI_INTENT_SCHEME) }.getOrNull()
             listOf(intent?.dataString, intent?.getStringExtra("browser_fallback_url"))
         }
@@ -82,10 +96,24 @@ internal class YouTubeLoginWebViewClient(private val viewModel: LoginViewModel) 
             LoginNavigation.Continue -> false
             LoginNavigation.Block -> true
             is LoginNavigation.OpenWebPage -> {
+                if (request.isRedirect && action.url == YOUTUBE_LOGIN_FALLBACK) usedStoreFallback = true
                 view.loadUrl(action.url)
                 true
             }
         }
+    }
+
+    override fun onPageStarted(view: WebView, url: String?, favicon: Bitmap?) {
+        cancelExtraction(view)
+        onPageState(LoginPageState.Loading)
+    }
+
+    override fun onPageCommitVisible(view: WebView, url: String?) {
+        if (url == view.url && url != "about:blank") onPageState(LoginPageState.Visible)
+    }
+
+    override fun onReceivedError(view: WebView, request: WebResourceRequest, error: WebResourceError) {
+        if (request.isForMainFrame) onPageState(LoginPageState.Failed)
     }
 
     override fun onPageFinished(view: WebView, url: String?) = scheduleExtraction(view, url)
@@ -94,13 +122,13 @@ internal class YouTubeLoginWebViewClient(private val viewModel: LoginViewModel) 
         scheduleExtraction(view, url)
     }
 
-    fun release(view: WebView) {
+    fun cancelExtraction(view: WebView) {
         extraction?.let(view::removeCallbacks)
         extraction = null
     }
 
     private fun scheduleExtraction(view: WebView, url: String?) {
-        release(view)
+        cancelExtraction(view)
         val origin = url.youTubeOrigin() ?: return
         var remaining = EXTRACTION_ATTEMPTS
         val task = object : Runnable {

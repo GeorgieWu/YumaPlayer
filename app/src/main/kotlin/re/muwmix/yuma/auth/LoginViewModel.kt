@@ -67,6 +67,13 @@ class LoginViewModel
         private var loginJob: Job? = null
         private var pending = PlaybackAuthState.EMPTY
 
+        fun resetFailedLogin() {
+            if (_screenState.value !is LoginScreenState.Error) return
+            // An explicit retry can return exactly the same session as the failed attempt.
+            pending = PlaybackAuthState.EMPTY
+            _screenState.value = LoginScreenState.Empty
+        }
+
         fun onLoginPageCaptured(
             cookie: String,
             visitorData: String?,
