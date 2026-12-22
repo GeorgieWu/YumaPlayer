@@ -13,6 +13,7 @@ import kotlinx.coroutines.sync.withLock
 import re.muwmix.yuma.innertube.models.MediaInfo
 import re.muwmix.yuma.innertube.models.YouTubeClient
 import re.muwmix.yuma.innertube.models.YouTubeLocale
+import re.muwmix.yuma.innertube.models.YouTubeMusicRegion
 import re.muwmix.yuma.innertube.network.InnerTubeHttp
 import re.muwmix.yuma.innertube.playback.PlayerTrackingOps
 import re.muwmix.yuma.innertube.proxy.RotatingProxySelector
@@ -49,7 +50,7 @@ class InnerTube internal constructor(
         runCatching { DiagnosticHook.onLog?.invoke(tag, message, isError) }
     }
 
-    var locale = YouTubeLocale(gl = Locale.getDefault().country, hl = Locale.getDefault().toLanguageTag())
+    var locale = YouTubeLocale(gl = YouTubeMusicRegion.resolve(null), hl = Locale.getDefault().toLanguageTag())
     private val queueLocale = YouTubeLocale(gl = "US", hl = "en")
 
     @Volatile

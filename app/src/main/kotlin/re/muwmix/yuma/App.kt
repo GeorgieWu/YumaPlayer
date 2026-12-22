@@ -33,7 +33,6 @@ import re.muwmix.yuma.cipher.CipherBootstrap
 import re.muwmix.yuma.cipher.CipherEngineType
 import re.muwmix.yuma.constants.*
 import re.muwmix.yuma.innertube.YouTube
-import re.muwmix.yuma.innertube.models.YouTubeLocale
 import re.muwmix.yuma.kugou.KuGou
 import re.muwmix.yuma.lastfm.LastFM
 import re.muwmix.yuma.spotify.Spotify
@@ -50,6 +49,7 @@ import re.muwmix.yuma.utils.clearPlaybackAuthSession
 import re.muwmix.yuma.utils.clearPlaybackWebAuthSession
 import re.muwmix.yuma.utils.dataStore
 import re.muwmix.yuma.utils.potoken.BotGuardTokenGenerator
+import re.muwmix.yuma.utils.youTubeContentLocale
 import timber.log.Timber
 import java.io.File
 import java.util.*
@@ -144,11 +144,10 @@ class App :
 
         val locale = Locale.getDefault()
         val languageTag = locale.toLanguageTag().replace("-Hant", "")
-        YouTube.locale = YouTubeLocale(
-            gl = locale.country.takeIf { it in CountryCodeToName } ?: "US",
-            hl = locale.language.takeIf { it in LanguageCodeToName }
-                ?: languageTag.takeIf { it in LanguageCodeToName }
-                ?: "en",
+        YouTube.locale = youTubeContentLocale(
+            PreferenceStore.get(ContentCountryKey),
+            PreferenceStore.get(ContentLanguageKey),
+            locale,
         )
         if (languageTag == "zh-TW") KuGou.useTraditionalChinese = true
         LastFM.initialize(apiKey = BuildConfig.LASTFM_API_KEY, secret = BuildConfig.LASTFM_SECRET)

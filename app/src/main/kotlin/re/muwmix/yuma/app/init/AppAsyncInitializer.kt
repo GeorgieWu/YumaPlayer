@@ -29,6 +29,7 @@ import re.muwmix.yuma.utils.dataStore
 import re.muwmix.yuma.utils.get
 import re.muwmix.yuma.utils.reportException
 import re.muwmix.yuma.utils.toPlaybackAuthState
+import re.muwmix.yuma.utils.youTubeContentLocale
 import okhttp3.Dns
 import timber.log.Timber
 import java.io.PrintWriter
@@ -39,8 +40,11 @@ import kotlin.system.exitProcess
 internal fun App.initializeDeferredAsync() {
     applicationScope.launch(Dispatchers.IO) {
         dataStore.data.map {
-            listOf(it[ContentCountryKey], it[ContentLanguageKey], it[PlayerStreamClientKey])
-        }.distinctUntilChanged().collect { re.muwmix.yuma.utils.StreamUrlCache.clearStreamUrls() }
+            Triple(it[ContentCountryKey], it[ContentLanguageKey], it[PlayerStreamClientKey])
+        }.distinctUntilChanged().collect { (country, language, _) ->
+            YouTube.locale = youTubeContentLocale(country, language)
+            re.muwmix.yuma.utils.StreamUrlCache.clearStreamUrls()
+        }
     }
     applicationScope.launch(Dispatchers.IO) {
         try {
@@ -56,13 +60,6 @@ internal fun App.initializeDeferredAsync() {
         try {
             deviceGraphicsClassifier.applyDefaultPresetIfFirstRun()
             val prefs = dataStore.data.first()
-
-            prefs[ContentCountryKey]?.takeIf { it != SYSTEM_DEFAULT }?.let { country ->
-                YouTube.locale = YouTube.locale.copy(gl = country)
-            }
-            prefs[ContentLanguageKey]?.takeIf { it != SYSTEM_DEFAULT }?.let { lang ->
-                YouTube.locale = YouTube.locale.copy(hl = lang)
-            }
 
             LastFmServiceConfig.fromPreferences(prefs).apply(prefs[LastFMSessionKey])
 

@@ -37,7 +37,7 @@ import androidx.navigation.NavController
 import androidx.navigation.compose.rememberNavController
 import re.muwmix.yuma.R
 import re.muwmix.yuma.constants.*
-import re.muwmix.yuma.innertube.YouTube
+import re.muwmix.yuma.innertube.models.YouTubeMusicRegion
 import re.muwmix.yuma.ui.component.EditTextPreference
 import re.muwmix.yuma.ui.component.ListPreference
 import re.muwmix.yuma.ui.component.PreferenceEntry
@@ -94,8 +94,15 @@ private fun ContentSettingsContent(
     // Used only before Android 13
     val (appLanguage, onAppLanguageChange) = rememberPreference(key = AppLanguageKey, defaultValue = SYSTEM_DEFAULT)
 
-    val (contentLanguage, onContentLanguageChange) = rememberPreference(key = ContentLanguageKey, defaultValue = "system")
-    val (contentCountry, onContentCountryChange) = rememberPreference(key = ContentCountryKey, defaultValue = "system")
+    val (contentLanguage, onContentLanguageChange) = rememberPreference(key = ContentLanguageKey, defaultValue = SYSTEM_DEFAULT)
+    val (contentCountry, onContentCountryChange) = rememberPreference(key = ContentCountryKey, defaultValue = SYSTEM_DEFAULT)
+    val system = Locale.getDefault()
+    val systemRegion = remember(system) { YouTubeMusicRegion.resolve(null, system) }
+    val regionNames = remember(system) {
+        YouTubeMusicRegion.supported.associateWith { code ->
+            Locale.Builder().setRegion(code).build().getDisplayCountry(system).ifBlank { code }
+        }
+    }
     val (playlistSuggestionSource, onPlaylistSuggestionSourceChange) =
         rememberEnumPreference(
             key = PlaylistSuggestionSourceKey,
@@ -124,26 +131,12 @@ private fun ContentSettingsContent(
                 ListPreference(
                     title = { Text(stringResource(R.string.content_language)) },
                     icon = { Icon(painterResource(R.drawable.language), null) },
-                    selectedValue = contentLanguage,
+                    selectedValue = contentLanguage.takeIf { it in LanguageCodeToName } ?: SYSTEM_DEFAULT,
                     values = listOf(SYSTEM_DEFAULT) + LanguageCodeToName.keys.toList(),
                     valueText = {
                         LanguageCodeToName.getOrElse(it) { stringResource(R.string.system_default) }
                     },
-                    onValueSelected = { newValue ->
-                        val locale = Locale.getDefault()
-                        val languageTag = locale.toLanguageTag().replace("-Hant", "")
-
-                        YouTube.locale =
-                            YouTube.locale.copy(
-                                hl =
-                                    newValue.takeIf { it != SYSTEM_DEFAULT }
-                                        ?: locale.language.takeIf { it in LanguageCodeToName }
-                                        ?: languageTag.takeIf { it in LanguageCodeToName }
-                                        ?: "en",
-                            )
-
-                        onContentLanguageChange(newValue)
-                    },
+                    onValueSelected = onContentLanguageChange,
                 )
             }
 
@@ -151,27 +144,18 @@ private fun ContentSettingsContent(
                 ListPreference(
                     title = { Text(stringResource(R.string.content_country)) },
                     icon = { Icon(painterResource(R.drawable.location_on), null) },
-                    selectedValue = contentCountry,
-                    values = listOf(SYSTEM_DEFAULT) + CountryCodeToName.keys.toList(),
-                    valueText = {
-                        CountryCodeToName.getOrElse(it) { stringResource(R.string.system_default) }
+                    selectedValue = YouTubeMusicRegion.selected(contentCountry) ?: SYSTEM_DEFAULT,
+                    values = listOf(SYSTEM_DEFAULT) + regionNames.keys,
+                    valueText = { code ->
+                        if (code == SYSTEM_DEFAULT) {
+                            "${stringResource(R.string.system_default)} · ${regionNames.getValue(systemRegion)}"
+                        } else {
+                            regionNames.getValue(code)
+                        }
                     },
-                    onValueSelected = { newValue ->
-                        val locale = Locale.getDefault()
-
-                        YouTube.locale =
-                            YouTube.locale.copy(
-                                gl =
-                                    newValue.takeIf { it != SYSTEM_DEFAULT }
-                                        ?: locale.country.takeIf { it in CountryCodeToName }
-                                        ?: "US",
-                            )
-
-                        onContentCountryChange(newValue)
-                    },
+                    onValueSelected = onContentCountryChange,
                 )
             }
-
             item {
                 ListPreference(
                     title = { Text(stringResource(R.string.you_might_like_source)) },

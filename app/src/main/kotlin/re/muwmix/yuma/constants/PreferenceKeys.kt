@@ -935,45 +935,6 @@ val LanguageCodesWithUiResources =
         "he", "ro", "sk", "et",
     )
 
-val CountryCodeToName =
-    mapOf(
-        "JP" to "Japan",
-        "KR" to "South Korea",
-        "US" to "United States",
-        "GB" to "United Kingdom",
-        "CN" to "China",
-        "TW" to "Taiwan",
-        "HK" to "Hong Kong",
-        "FR" to "France",
-        "DE" to "Germany",
-        "ES" to "Spain",
-        "MX" to "Mexico",
-        "BR" to "Brazil",
-        "RU" to "Russia",
-        "IT" to "Italy",
-        "NL" to "Netherlands",
-        "PL" to "Poland",
-        "TR" to "Turkey",
-        "AU" to "Australia",
-        "CA" to "Canada",
-        "IN" to "India",
-        "ID" to "Indonesia",
-        "TH" to "Thailand",
-        "VN" to "Vietnam",
-        "NG" to "Nigeria",
-        "PH" to "Philippines",
-        "MY" to "Malaysia",
-        "SG" to "Singapore",
-        "AR" to "Argentina",
-        "CL" to "Chile",
-        "CO" to "Colombia",
-        "PE" to "Peru",
-        "ZA" to "South Africa",
-        "EG" to "Egypt",
-        "SA" to "Saudi Arabia",
-        "AE" to "United Arab Emirates",
-    )
-
 // App rating / star prompt preferences
 val LaunchCountKey = intPreferencesKey("launch_count")
 val OnboardingCompletedKey = booleanPreferencesKey("onboarding_completed")
