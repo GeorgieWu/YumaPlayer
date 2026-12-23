@@ -20,6 +20,7 @@ import android.bluetooth.BluetoothDevice
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import android.media.AudioManager
 import android.os.IBinder
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
@@ -192,6 +193,8 @@ class MusicServiceLifecycle(
         fun startSelfService()
         fun registerBluetoothReceiver(receiver: BroadcastReceiver)
         fun unregisterBluetoothReceiver(receiver: BroadcastReceiver)
+        fun registerBecomingNoisyReceiver(receiver: BroadcastReceiver)
+        fun unregisterBecomingNoisyReceiver(receiver: BroadcastReceiver)
         fun hasBluetoothConnectPermission(): Boolean
         fun acquireWakeLock()
         fun releaseWakeLock()
@@ -298,6 +301,28 @@ class MusicServiceLifecycle(
         if (!bluetoothReceiverRegistered) return
         delegate.unregisterBluetoothReceiver(bluetoothReceiver)
         bluetoothReceiverRegistered = false
+    }
+
+    private var isBecomingNoisyRegistered = false
+    private val becomingNoisyReceiver =
+        object : BroadcastReceiver() {
+            override fun onReceive(context: Context, intent: Intent) {
+                if (intent.action == AudioManager.ACTION_AUDIO_BECOMING_NOISY) {
+                    delegate.player.pause()
+                }
+            }
+        }
+
+    fun registerBecomingNoisyReceiver() {
+        if (isBecomingNoisyRegistered) return
+        delegate.registerBecomingNoisyReceiver(becomingNoisyReceiver)
+        isBecomingNoisyRegistered = true
+    }
+
+    fun unregisterBecomingNoisyReceiver() {
+        if (!isBecomingNoisyRegistered) return
+        delegate.unregisterBecomingNoisyReceiver(becomingNoisyReceiver)
+        isBecomingNoisyRegistered = false
     }
 
     fun updateWakeLock() {
@@ -846,7 +871,7 @@ class MusicServiceLifecycle(
                         reason = "task_removed_stop_music_on_task_clear",
                         force = true,
                     )
-                    runCatching { delegate.cancelPlayerCrossfade(resetVolume = false, resetPauseAtEnd = true) }
+                    runCatching { delegate.cancelPlayerCrossfade(resetVolume = true, resetPauseAtEnd = true) }
                     runCatching { player.pause() }
                     runCatching { player.stop() }
                     cancelIdleStop()
@@ -906,7 +931,14 @@ class MusicServiceLifecycle(
         val player = delegate.player
         when (intent?.action) {
             "re.muwmix.yuma.WIDGET_PLAY_PAUSE" -> {
-                if (player.isPlaying) player.pause() else player.play()
+                if (player.isPlaying) {
+                    player.pause()
+                } else {
+                    if (player.playbackState == Player.STATE_IDLE) {
+                        player.prepare()
+                    }
+                    player.play()
+                }
             }
 
             "re.muwmix.yuma.WIDGET_SKIP_NEXT" -> {

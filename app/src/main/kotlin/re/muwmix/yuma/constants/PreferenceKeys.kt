@@ -36,10 +36,13 @@ val MarqueeEnabledKey = booleanPreferencesKey("marqueeEnabled")
 val ScrollCurveEnabledKey = booleanPreferencesKey("scrollCurveEnabled")
 val SplashOverlayEnabledKey = booleanPreferencesKey("splashOverlayEnabled")
 val SplashShapePreferenceKey = stringPreferencesKey("splashShapePreference")
+val SplashParticleTierKey = stringPreferencesKey("splashParticleTier")
+val SplashParticleTierCeilingKey = stringPreferencesKey("splashParticleTierCeiling")
 
 enum class SplashShapePreference {
     LOGO,
     BOLT,
+    RING,
     RANDOM,
 }
 val ForceHighRefreshRateKey = booleanPreferencesKey("forceHighRefreshRate")

@@ -49,9 +49,11 @@ class CachePlaylistViewModelTest {
         val key = ytStreamCacheKey("song")
         every { player.getContentMetadata(key).get(ContentMetadata.KEY_CONTENT_LENGTH, -1L) } returns 100L
         every { downloads.getContentMetadata(key).get(ContentMetadata.KEY_CONTENT_LENGTH, -1L) } returns 200L
-        every { player.getCachedSpans(key) } returns TreeSet<CacheSpan>().apply { add(createSpan(key, 0, 50)) }
-        every { downloads.getCachedSpans(key) } returns TreeSet<CacheSpan>().apply { add(createSpan(key, 50, 150)) }
-        assertFalse(evaluateSongCache("song", player, downloads).isYtFullyCached)
+        every { player.getCachedSpans(key) } returns sortedSetOf(CacheSpan(key, 0L, 50L, 1_000L, null))
+        every { downloads.getCachedSpans(key) } returns sortedSetOf(CacheSpan(key, 50L, 150L, 2_500L, null))
+        val result = evaluateSongCache("song", player, downloads)
+        assertFalse(result.isYtFullyCached)
+        assertEquals(2_500L, result.cachedAtMillis)
     }
 
 
@@ -861,6 +863,54 @@ class CachePlaylistViewModelTest {
         verify(exactly = 1) { playerCache.removeResource(flacStreamCacheKey(mediaId)) }
         verify(exactly = 1) { playerCache.removeResource(mediaId) }
         verify(exactly = 1) { playerCache.removeResource(flacCacheKey(mediaId)) }
+    }
+
+    @Test
+    fun testRemoveSongFromCacheClearsNonDownloadedDownloadCacheKeysOnly() {
+        val playerCache = mockk<Cache>(relaxed = true)
+        val downloadCache = mockk<Cache>(relaxed = true)
+        val mediaId = "mixedTrack1"
+        val completedDownloadKeys = setOf(ytStreamCacheKey(mediaId))
+
+        removeSongResources(mediaId, playerCache, downloadCache, completedDownloadKeys)
+
+        verify(exactly = 1) { playerCache.removeResource(ytStreamCacheKey(mediaId)) }
+        verify(exactly = 1) { playerCache.removeResource(flacStreamCacheKey(mediaId)) }
+        verify(exactly = 1) { playerCache.removeResource(mediaId) }
+        verify(exactly = 1) { playerCache.removeResource(flacCacheKey(mediaId)) }
+
+        verify(exactly = 0) { downloadCache.removeResource(ytStreamCacheKey(mediaId)) }
+        verify(exactly = 0) { downloadCache.removeResource(mediaId) }
+        verify(exactly = 1) { downloadCache.removeResource(flacStreamCacheKey(mediaId)) }
+        verify(exactly = 1) { downloadCache.removeResource(flacCacheKey(mediaId)) }
+    }
+
+    @Test
+    fun testEvaluateSongCacheTracksMaxLastTouchTimestamp() {
+        val mediaId = "timestampTrack"
+        val playerCache = mockk<Cache>(relaxed = true)
+        val downloadCache = mockk<Cache>(relaxed = true)
+        val ytKey = ytStreamCacheKey(mediaId)
+        val flacKey = flacStreamCacheKey(mediaId)
+
+        every { playerCache.getCachedSpans(ytKey) } returns TreeSet<CacheSpan>().apply {
+            add(CacheSpan(ytKey, 0L, 5_000L, 1_000L, null))
+        }
+        every { downloadCache.getCachedSpans(flacKey) } returns TreeSet<CacheSpan>().apply {
+            add(CacheSpan(flacKey, 0L, 10_000L, 2_500L, null))
+        }
+        every { playerCache.getCachedSpans(flacKey) } returns TreeSet()
+        every { downloadCache.getCachedSpans(ytKey) } returns TreeSet()
+
+        val evaluation = evaluateSongCache(
+            mediaId = mediaId,
+            playerCache = playerCache,
+            downloadCache = downloadCache,
+            storedYtLength = 5_000L,
+            storedFlacLength = 10_000L,
+        )
+
+        assertEquals(2_500L, evaluation.cachedAtMillis)
     }
 
     @Test

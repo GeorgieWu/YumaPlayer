@@ -249,7 +249,7 @@ fun SpotifyPlaylistScreen(
         shuffled: Boolean = false,
     ) {
         val currentPlaylist = playlist ?: return
-        val queueTracks = if (shuffled) tracks.shuffled() else tracks
+        val queueTracks = if (shuffled) displayedTracks.shuffled() else displayedTracks
         if (queueTracks.isEmpty()) return
         val startId = queueTracks[startIndex.coerceIn(queueTracks.indices)].toPlaceholderId() ?: return
         val items = queueTracks.mapNotNull { it.toPlaceholderMetadata() }
@@ -399,7 +399,7 @@ fun SpotifyPlaylistScreen(
                             navController = navController,
                             onPlay = {
                                 val startIndex =
-                                    tracks
+                                    displayedTracks
                                         .indexOfFirst { item -> item.id == track.id }
                                         .takeIf { itemIndex -> itemIndex >= 0 }
                                         ?: 0
@@ -444,7 +444,7 @@ fun SpotifyPlaylistScreen(
                         playerConnection?.player?.togglePlayPause()
                     } else {
                         val startIndex =
-                            tracks
+                            displayedTracks
                                 .indexOfFirst { item -> item.id == track.id }
                                 .takeIf { itemIndex -> itemIndex >= 0 }
                                 ?: index

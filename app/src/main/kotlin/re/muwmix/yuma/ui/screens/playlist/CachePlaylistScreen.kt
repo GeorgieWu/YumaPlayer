@@ -130,7 +130,6 @@ import re.muwmix.yuma.utils.makeTimeString
 import re.muwmix.yuma.utils.rememberEnumPreference
 import re.muwmix.yuma.utils.rememberPreference
 import re.muwmix.yuma.ui.screens.playlist.CachePlaylistViewModel
-import java.time.LocalDateTime
 
 @OptIn(ExperimentalFoundationApi::class, ExperimentalMaterial3Api::class)
 @Composable
@@ -167,7 +166,7 @@ fun CachePlaylistScreen(
             val sortedSongs =
                 when (sortType) {
                     SongSortType.CREATE_DATE -> {
-                        cachedSongList.sortedBy { it.song.song.dateDownload ?: LocalDateTime.MIN }
+                        cachedSongList.sortedBy { it.effectiveCachedAtMillis() }
                     }
 
                     SongSortType.NAME -> {
@@ -383,8 +382,8 @@ fun CachePlaylistScreen(
                                     playerConnection.playQueue(
                                         ListQueue(
                                             title = cacheQueueTitle,
-                                            items = cachedSongList.map { it.toMediaItem() },
-                                            startIndex = cachedSongList.indexOfFirst { it.id == cachedSong.id },
+                                            items = filteredSongs.map { it.item.toMediaItem() },
+                                            startIndex = index,
                                         ),
                                     )
                                 }
