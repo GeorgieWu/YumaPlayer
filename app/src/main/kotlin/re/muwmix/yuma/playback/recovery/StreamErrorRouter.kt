@@ -141,7 +141,7 @@ class StreamErrorRouter(
 
         val retryableStreamFailure = classifiers.findRetryableStreamFailure(error)
         if (retryableStreamFailure != null) {
-            cacheOps.invalidatePlaybackUrlCache(currentMediaId)
+            // The retry decision needs the original URL's expiry and account before eviction.
             if (retryPlaybackAfterStreamFailure(currentMediaId, isFullyCachedMedia, retryableStreamFailure)) {
                 return RecoveryDecision.Retry
             }
@@ -267,7 +267,10 @@ class StreamErrorRouter(
         isFullyCachedMedia: Boolean,
         responseException: HttpDataSource.InvalidResponseCodeException,
     ): Boolean {
-        if (isFullyCachedMedia) return false
+        if (isFullyCachedMedia) {
+            cacheOps.invalidatePlaybackUrlCache(mediaId)
+            return false
+        }
 
         val failedUrl = responseException.dataSpec.uri.toString()
         val requestProfile = StreamClientUtils.resolveRequestProfile(failedUrl)
@@ -275,7 +278,7 @@ class StreamErrorRouter(
         val extractorAuthFingerprint = EXTRACTOR_CACHE_FINGERPRINT_PREFIX + authFingerprint
         val cachedFailedUrl = cacheOps.getCachedFailedPlaybackUrl(mediaId, failedUrl)
         val cachedExtractorFailedUrl = cacheOps.getCachedExtractorFailedPlaybackUrl(mediaId, failedUrl)
-        val failedExpiredUrl =
+        val staleUrl =
             YTPlayerUtils.isExpiredOrNearExpiredStreamUrl(failedUrl) ||
                 (
                     cachedFailedUrl?.let {
@@ -297,9 +300,8 @@ class StreamErrorRouter(
         cacheOps.invalidatePlaybackUrlCache(mediaId)
         cacheOps.invalidateLosslessUrlCache(mediaId)
         cacheOps.removeExtractorPlaybackUrl(mediaId)
-        YTPlayerUtils.invalidateCachedStreamUrls(mediaId)
-        if (!failedExpiredUrl && cachedExtractorFailedUrl == null && requestProfile.clientKey.isNotEmpty()) {
-            YTPlayerUtils.markStreamClientFailed(mediaId, requestProfile.clientKey, responseException.responseCode)
+        if (!staleUrl && cachedExtractorFailedUrl == null && requestProfile.clientKey.isNotEmpty()) {
+            YTPlayerUtils.markStreamClientFailed(mediaId, requestProfile.clientKey, responseException.responseCode, authFingerprint)
         }
 
         if (!playerActions.registerRetryAttempt(mediaId)) {
@@ -307,10 +309,13 @@ class StreamErrorRouter(
         }
 
         Timber.tag(TAG).i(
-            "Retrying playback for %s after stream HTTP %d from %s failed",
+            "Retrying playback for %s after stream HTTP %d from %s (positionBytes=%d, cachedUrl=%b, staleUrl=%b)",
             mediaId,
             responseException.responseCode,
             requestProfile.variantLabel,
+            responseException.dataSpec.position,
+            cachedFailedUrl != null || cachedExtractorFailedUrl != null,
+            staleUrl,
         )
         playerActions.prepare()
         return true

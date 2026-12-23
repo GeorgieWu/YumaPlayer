@@ -12,6 +12,8 @@ import re.muwmix.yuma.innertube.YouTube
 import re.muwmix.yuma.innertube.models.YouTubeClient
 import re.muwmix.yuma.innertube.models.response.PlayerResponse
 import re.muwmix.yuma.innertube.network.PlaybackAuthState
+import re.muwmix.yuma.utils.LoginRequiredForPlaybackException
+import re.muwmix.yuma.utils.PlaybackErrorMapper
 import re.muwmix.yuma.utils.StreamUrlCache
 import timber.log.Timber
 import java.util.Locale
@@ -117,7 +119,7 @@ object YouTubeVideoStreamResolver {
     }
 
     internal suspend fun ensureVideoAuthState(videoId: String): PlaybackAuthState {
-        val authState = YouTube.currentPlaybackAuthState()
+        val authState = PlaybackAuthCoordinator.playbackAuthState(videoId)
         return if (authState.hasPlaybackLoginContext) {
             authState
         } else {
@@ -200,6 +202,7 @@ object YouTubeVideoStreamResolver {
                         authState = authState,
                     )
                     val response = responseResult.getOrNull() ?: continue
+                    PlaybackErrorMapper.checkPlaybackConfirmation(videoId, response.playabilityStatus)
                     if (response.playabilityStatus.status != "OK") {
                         Timber.tag(TAG).d(
                             "Client %s playability=%s for %s",
@@ -254,6 +257,8 @@ object YouTubeVideoStreamResolver {
                         return@runCatching resolved
                     }
                 } catch (e: CancellationException) {
+                    throw e
+                } catch (e: LoginRequiredForPlaybackException) {
                     throw e
                 } catch (t: Throwable) {
                     lastError = t

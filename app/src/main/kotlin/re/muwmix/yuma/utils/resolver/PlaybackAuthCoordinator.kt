@@ -6,17 +6,62 @@
 
 package re.muwmix.yuma.utils.resolver
 
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import re.muwmix.yuma.constants.PlayerStreamClient
 import re.muwmix.yuma.innertube.PlaybackAuthState
 import re.muwmix.yuma.innertube.YouTube
 import re.muwmix.yuma.innertube.models.YouTubeClient.Companion.WEB_REMIX
 import re.muwmix.yuma.utils.BotDetectionPlaybackException
+import re.muwmix.yuma.utils.InvalidPlaybackLoginContextException
 import re.muwmix.yuma.utils.StreamUrlCache
 import re.muwmix.yuma.utils.reportException
 import timber.log.Timber
 
 object PlaybackAuthCoordinator {
     private const val logTag = "PlaybackAuthCoordinator"
+    private val loginContextLock = Mutex()
+
+    /** A saved account can be visible before its channel is ready for playback. */
+    internal suspend fun playbackAuthState(videoId: String): PlaybackAuthState {
+        val initial = YouTube.currentPlaybackAuthState()
+        if (!initial.hasLoginCookie || initial.hasPlaybackLoginContext) return initial
+        return refreshPlaybackChannel(videoId, initial)
+    }
+
+    internal suspend fun refreshPlaybackChannel(
+        videoId: String,
+        expected: PlaybackAuthState,
+    ): PlaybackAuthState =
+        loginContextLock.withLock {
+            val current = YouTube.currentPlaybackAuthState()
+            if (current.cookie != expected.cookie || current.accountIndex != expected.accountIndex) {
+                throw CancellationException("Account changed while waiting for playback")
+            }
+            // A concurrent playback or prefetch may have already restored the channel.
+            if (current.dataSyncId != expected.dataSyncId) {
+                if (current.hasPlaybackLoginContext) return@withLock current
+                throw CancellationException("Channel cleared while waiting for playback")
+            }
+            val restored = try {
+                val dataSyncId = YouTube.accountDataSyncId(current).getOrThrow()
+                current.copy(dataSyncId = dataSyncId).normalized().also {
+                    check(it.hasPlaybackLoginContext) { "Missing playback channel" }
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (failure: IllegalStateException) {
+                throw InvalidPlaybackLoginContextException(
+                    videoId, "https://music.youtube.com/watch?v=$videoId", failure,
+                )
+            }
+            if (restored == current) return@withLock current
+            if (!YouTube.applyPlaybackAuthRepair(current, restored)) {
+                throw CancellationException("Account changed while resolving playback")
+            }
+            restored
+        }
 
     suspend fun recoverFromBadStreamPlayerResponse(videoId: String) {
         val authState = YouTube.currentPlaybackAuthState()

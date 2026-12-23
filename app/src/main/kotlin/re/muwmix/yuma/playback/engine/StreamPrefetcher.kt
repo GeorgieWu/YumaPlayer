@@ -52,7 +52,7 @@ import re.muwmix.yuma.utils.YTPlayerUtils
 import re.muwmix.yuma.utils.resolver.PinnedStreamFormat
 import re.muwmix.yuma.utils.get
 import re.muwmix.yuma.utils.isLocalMediaId
-import re.muwmix.yuma.utils.retryWithoutPlaybackLoginContext
+import re.muwmix.yuma.utils.withPlaybackAuthRepair
 import okhttp3.OkHttpClient
 import timber.log.Timber
 import java.util.Locale
@@ -346,7 +346,7 @@ internal class StreamPrefetcher(
                     downloadUrl = cached.url
                     targetCacheKey = ytStreamCacheKey(mediaId)
                 } else {
-                    val res = delegate.context.retryWithoutPlaybackLoginContext {
+                    val res = delegate.context.withPlaybackAuthRepair {
                         YTPlayerUtils.playerResponseForPlayback(mediaId, null, if (bypassFlac) AudioQuality.LOW else quality, cm, streamClient, isMetered, delegate.pinnedStreamFormat(mediaId))
                     }.getOrNull()
                     if (res != null) {

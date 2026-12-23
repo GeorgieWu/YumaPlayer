@@ -10,6 +10,7 @@ import android.content.Context
 import androidx.datastore.preferences.core.MutablePreferences
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.edit
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.first
 import re.muwmix.yuma.constants.AccountChannelHandleKey
 import re.muwmix.yuma.constants.AccountEmailKey
@@ -26,6 +27,7 @@ import re.muwmix.yuma.constants.VisitorDataKey
 import re.muwmix.yuma.constants.WebClientPoTokenEnabledKey
 import re.muwmix.yuma.innertube.PlaybackAuthState
 import re.muwmix.yuma.innertube.YouTube
+import re.muwmix.yuma.utils.resolver.PlaybackAuthCoordinator
 
 fun Preferences.toPlaybackAuthState(): PlaybackAuthState =
     PlaybackAuthState(
@@ -61,8 +63,6 @@ fun MutablePreferences.clearPlaybackLoginContext() {
     remove(LoginPoTokenKey)
 }
 
-fun PlaybackAuthState.withoutPlaybackLoginContext(): PlaybackAuthState = copy(dataSyncId = null).normalized()
-
 fun MutablePreferences.putLegacyPoToken(value: String?) {
     remove(LoginPoTokenKey)
     val normalized = value?.trim()?.takeIf { it.isNotEmpty() && !it.equals("null", ignoreCase = true) }
@@ -85,36 +85,27 @@ suspend fun Context.resetPlaybackLoginContext(): PlaybackAuthState {
     return authState
 }
 
-suspend fun <T> Context.retryWithoutPlaybackLoginContext(block: suspend () -> Result<T>): Result<T> {
+suspend fun <T> Context.withPlaybackAuthRepair(block: suspend () -> Result<T>): Result<T> {
     val initialAuthState = YouTube.currentPlaybackAuthState()
-    val initialResult = block()
-    if (initialResult.isSuccess) {
+    var result = block()
+    val failure = result.exceptionOrNull()
+    if (failure is InvalidPlaybackLoginContextException && initialAuthState.hasPlaybackLoginContext) {
+        val refreshed = try {
+            PlaybackAuthCoordinator.refreshPlaybackChannel(failure.videoId, initialAuthState)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            return Result.failure(e)
+        }
+        if (refreshed.dataSyncId != initialAuthState.dataSyncId) result = block()
+    }
+    if (result.isSuccess) {
         persistPlaybackAuthRepair(
             initialAuthState = initialAuthState,
             repairedAuthState = YouTube.currentPlaybackAuthState(),
         )
-        return initialResult
     }
-    val failure = initialResult.exceptionOrNull()
-
-    val currentAuthState = YouTube.currentPlaybackAuthState()
-    if (!shouldRetryWithoutPlaybackLoginContext(initialAuthState, currentAuthState, failure)) {
-        return initialResult
-    }
-
-    if (!YouTube.applyPlaybackAuthRepair(currentAuthState, currentAuthState.withoutPlaybackLoginContext())) return initialResult
-    YTPlayerUtils.clearPlaybackAuthCaches()
-    dataStore.edit { preferences ->
-        if (preferences.toPlaybackAuthState() == currentAuthState) preferences.remove(DataSyncIdKey)
-    }
-    val retryResult = block()
-    if (retryResult.isSuccess) {
-        persistPlaybackAuthRepair(
-            initialAuthState = currentAuthState,
-            repairedAuthState = YouTube.currentPlaybackAuthState(),
-        )
-    }
-    return retryResult
+    return result
 }
 
 private suspend fun Context.persistPlaybackAuthRepair(
@@ -135,23 +126,5 @@ private suspend fun Context.persistPlaybackAuthRepair(
         repairedAuthState.dataSyncId
             ?.takeIf { it.isNotBlank() && it != initialAuthState.dataSyncId }
             ?.let { preferences[DataSyncIdKey] = it }
-            ?: run {
-                if (!initialAuthState.dataSyncId.isNullOrBlank() && repairedAuthState.dataSyncId.isNullOrBlank()) {
-                    preferences.remove(DataSyncIdKey)
-                }
-            }
     }
-}
-
-internal fun shouldRetryWithoutPlaybackLoginContext(
-    initialAuthState: PlaybackAuthState,
-    currentAuthState: PlaybackAuthState,
-    failure: Throwable?,
-): Boolean {
-    if (failure !is YTPlayerUtils.InvalidPlaybackLoginContextException) return false
-    if (!initialAuthState.hasPlaybackLoginContext) return false
-    if (!currentAuthState.hasPlaybackLoginContext) return false
-    if (currentAuthState.cookie != initialAuthState.cookie || currentAuthState.accountIndex != initialAuthState.accountIndex) return false
-    if (currentAuthState.dataSyncId != initialAuthState.dataSyncId) return false
-    return true
 }

@@ -15,6 +15,7 @@ import re.muwmix.yuma.innertube.models.YouTubeClient.Companion.VISIONOS
 import re.muwmix.yuma.innertube.models.response.PlayerResponse
 import re.muwmix.yuma.utils.PlaybackErrorMapper
 import re.muwmix.yuma.utils.StreamUrlCache
+import re.muwmix.yuma.utils.YTPlayerUtils.LoginRequiredForPlaybackException
 import re.muwmix.yuma.utils.YTPlayerUtils.PlaybackData
 import re.muwmix.yuma.utils.getPlaybackPlayerResponseOrNull
 import re.muwmix.yuma.utils.resolver.PlaybackClientSelector
@@ -35,7 +36,6 @@ internal object VisionOsFastPathResolver {
         pinnedFormat: PinnedStreamFormat?,
         signatureTimestamp: Int?,
         authState: PlaybackAuthState,
-        canUseLoggedInPlayback: Boolean,
         fetchAttemptId: Long,
         fetchStartNanos: Long,
         preferMp4: Boolean = false,
@@ -58,7 +58,7 @@ internal object VisionOsFastPathResolver {
                         playlistId = playlistId,
                         client = VISIONOS,
                         signatureTimestamp = signatureTimestamp,
-                        setLogin = canUseLoggedInPlayback,
+                        setLogin = false,
                         authState = authState,
                     ).getPlaybackPlayerResponseOrNull(videoId, authState)
 
@@ -159,6 +159,8 @@ internal object VisionOsFastPathResolver {
                 }
             }
         } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (e: LoginRequiredForPlaybackException) {
             throw e
         } catch (e: Throwable) {
             Timber.tag(TAG).w(e, "VISIONOS fast path encountered unexpected error for %s", videoId)

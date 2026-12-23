@@ -89,7 +89,7 @@ import re.muwmix.yuma.utils.dataStore
 import re.muwmix.yuma.utils.getAsync
 import re.muwmix.yuma.utils.isLosslessEnabled
 import re.muwmix.yuma.utils.isLowDataModeActive
-import re.muwmix.yuma.utils.retryWithoutPlaybackLoginContext
+import re.muwmix.yuma.utils.withPlaybackAuthRepair
 import okhttp3.ConnectionPool
 import okhttp3.OkHttpClient
 import timber.log.Timber
@@ -275,7 +275,7 @@ class DownloadUtil
                     for (attempt in 1..RESOLVE_MAX_ATTEMPTS) {
                         try {
                             return@run withContext(Dispatchers.IO) {
-                                context.retryWithoutPlaybackLoginContext {
+                                context.withPlaybackAuthRepair {
                                     YTPlayerUtils.playerResponseForDownload(
                                         youtubeId,
                                         audioQuality = requestedAudioQuality,
@@ -287,7 +287,11 @@ class DownloadUtil
                         } catch (e: CancellationException) {
                             throw e
                         } catch (e: Throwable) {
-                            if (attempt == RESOLVE_MAX_ATTEMPTS) throw e
+                            if (
+                                e is YTPlayerUtils.LoginRequiredForPlaybackException ||
+                                e is YTPlayerUtils.InvalidPlaybackLoginContextException ||
+                                attempt == RESOLVE_MAX_ATTEMPTS
+                            ) throw e
                             delay(RESOLVE_RETRY_BASE_DELAY_MS * attempt)
                         }
                     }
@@ -747,7 +751,7 @@ class DownloadUtil
             }
             val playbackData =
                 withContext(Dispatchers.IO) {
-                    context.retryWithoutPlaybackLoginContext {
+                    context.withPlaybackAuthRepair {
                         YTPlayerUtils.playerResponseForDownload(
                             youtubeId,
                             audioQuality = requestedAudioQuality,

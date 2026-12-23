@@ -4,6 +4,7 @@
 
 package re.muwmix.yuma.innertube
 
+import io.ktor.client.plugins.ClientRequestException
 import kotlinx.coroutines.runBlocking
 import re.muwmix.yuma.innertube.models.YouTubeClient
 import re.muwmix.yuma.innertube.network.InnerTubeHttp
@@ -29,6 +30,7 @@ class InnerTubeGuestVisitorDataTest {
 
     private fun createTestInnerTube(
         visitorResponseValue: String = "Cgt0ZXN0VmlzaXRvcg==",
+        rejectPlayer: Boolean = false,
     ): Pair<InnerTube, MutableList<CapturedRequest>> {
         val captured = mutableListOf<CapturedRequest>()
         val interceptor =
@@ -49,8 +51,11 @@ class InnerTubeGuestVisitorDataTest {
                         cookieHeader = request.header("cookie"),
                         body = bodyText,
                     )
+                val invalidPlayer = rejectPlayer && path.endsWith("/player")
                 val payload =
-                    if (path.endsWith("sw.js_data")) {
+                    if (invalidPlayer) {
+                        """{"error":{"status":"INVALID_ARGUMENT"}}"""
+                    } else if (path.endsWith("sw.js_data")) {
                         ")]}'\n[[\"wrb.fr\",null,[\"$visitorResponseValue\"]]]"
                     } else {
                         "{}"
@@ -58,12 +63,36 @@ class InnerTubeGuestVisitorDataTest {
                 Response.Builder()
                     .request(request)
                     .protocol(Protocol.HTTP_1_1)
-                    .code(200)
-                    .message("OK")
+                    .code(if (invalidPlayer) 400 else 200)
+                    .message(if (invalidPlayer) "Bad Request" else "OK")
                     .body(payload.toResponseBody("application/json".toMediaType()))
                     .build()
             }
         return InnerTube(InnerTubeHttp(testInterceptor = interceptor)) to captured
+    }
+
+    @Test
+    fun rejectedAccountPlayerRequestIsNotResentAsGuest() = runBlocking {
+        val (innerTube, captured) = createTestInnerTube(rejectPlayer = true)
+        val account = PlaybackAuthState(cookie = "SAPISID=test_cookie", dataSyncId = "channel")
+        val result = runCatching {
+            innerTube.player(YouTubeClient.WEB_REMIX, "song", null, null, authState = account)
+        }
+        assertTrue(result.exceptionOrNull() is ClientRequestException)
+        val request = captured.single { it.path.endsWith("/player") }
+        assertTrue(!request.authHeader.isNullOrBlank())
+        assertTrue(!request.cookieHeader.isNullOrBlank())
+    }
+
+    @Test
+    fun guestOnlyPlayerClientNeverReceivesAccountHeaders() = runBlocking {
+        val (innerTube, captured) = createTestInnerTube()
+        val account = PlaybackAuthState(cookie = "SAPISID=test_cookie", dataSyncId = "channel")
+        innerTube.player(YouTubeClient.VISIONOS, "song", null, null, authState = account)
+        val request = captured.single { it.path.endsWith("/player") }
+        assertNull(request.authHeader)
+        assertNull(request.cookieHeader)
+        assertTrue("onBehalfOfUser" !in request.body)
     }
 
     @Test

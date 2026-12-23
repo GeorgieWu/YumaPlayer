@@ -21,6 +21,7 @@ import re.muwmix.yuma.utils.StreamClientUtils
 import re.muwmix.yuma.utils.StreamUrlCache
 import re.muwmix.yuma.utils.YTPlayerUtils.BadStreamPlayerResponseException
 import re.muwmix.yuma.utils.YTPlayerUtils.BotDetectionPlaybackException
+import re.muwmix.yuma.utils.YTPlayerUtils.InvalidPlaybackLoginContextException
 import re.muwmix.yuma.utils.YTPlayerUtils.LoginRequiredForPlaybackException
 import re.muwmix.yuma.utils.YTPlayerUtils.PlaybackData
 import re.muwmix.yuma.utils.getPlaybackPlayerResponseOrNull
@@ -32,7 +33,6 @@ import timber.log.Timber
 
 internal object PlaybackFallbackLadderResolver {
     private const val TAG = "PlaybackFallbackLadderResolver"
-    private const val DISABLE_VISIONOS_FAST_START = false
 
     suspend fun resolve(
         videoId: String,
@@ -53,33 +53,18 @@ internal object PlaybackFallbackLadderResolver {
             re.muwmix.yuma.playback.PlaybackTiming.nowNanos()
         } else 0L
 
-        var authState = YouTube.currentPlaybackAuthState()
-        val hasLoginCookie = authState.hasLoginCookie
+        var authState = PlaybackAuthCoordinator.playbackAuthState(videoId)
         var canUseLoggedInPlayback = authState.hasPlaybackLoginContext
         if (!canUseLoggedInPlayback) {
-            if (hasLoginCookie) {
-                Timber.tag(TAG).w(
-                    "Ignoring incomplete login context for %s because dataSyncId is missing; falling back to visitorData playback",
-                    videoId,
-                )
-            }
             authState =
                 PlaybackAuthCoordinator.ensureVisitorDataReady(
                     videoId = videoId,
                     authState = authState,
-                    reason = if (hasLoginCookie) "cookie-only playback fallback" else "anonymous playback bootstrap",
+                    reason = "anonymous playback bootstrap",
                 )
         }
-        val sessionId = authState.visitorData
-        val authStatus =
-            when {
-                canUseLoggedInPlayback -> "Logged in"
-                hasLoginCookie -> "Cookie-only"
-                else -> "Not logged in"
-            }
-        Timber.tag(TAG).v("Session authentication status: $authStatus (sessionId=${sessionId.orEmpty()})")
 
-        if (allowVisionOs && !(re.muwmix.yuma.BuildConfig.DEBUG && DISABLE_VISIONOS_FAST_START)) {
+        if (PlaybackClientSelector.useVisionOsFastPath(authState, allowVisionOs)) {
             val fastPathData =
                 VisionOsFastPathResolver.tryVisionOsFastPath(
                     videoId = videoId,
@@ -90,7 +75,6 @@ internal object PlaybackFallbackLadderResolver {
                     pinnedFormat = pinnedFormat,
                     signatureTimestamp = null,
                     authState = authState,
-                    canUseLoggedInPlayback = canUseLoggedInPlayback,
                     fetchAttemptId = fetchAttemptId,
                     fetchStartNanos = fetchStartNanos,
                     preferMp4 = preferMp4,
@@ -110,11 +94,14 @@ internal object PlaybackFallbackLadderResolver {
                     playlistId = playlistId,
                     signatureTimestamp = signatureTimestamp,
                     initialAuthState = authState,
-                    initialCanUseLoggedInPlayback = canUseLoggedInPlayback,
                     fetchAttemptId = fetchAttemptId,
                 )
             }.onFailure { e ->
-                if (e is CancellationException) throw e
+                if (
+                    e is CancellationException ||
+                    e is LoginRequiredForPlaybackException ||
+                    e is InvalidPlaybackLoginContextException
+                ) throw e
                 Timber.tag(TAG).w(e, "Metadata fetch failed for videoId: $videoId")
             }
         val metadataResult = metadataFetchResult.getOrNull()
@@ -122,7 +109,7 @@ internal object PlaybackFallbackLadderResolver {
         var expectedDurationMs = metadataResult?.expectedDurationMs
         if (metadataResult != null) {
             authState = metadataResult.authState
-            canUseLoggedInPlayback = metadataResult.canUseLoggedInPlayback
+            canUseLoggedInPlayback = authState.hasPlaybackLoginContext
         }
         val metadataClient = metadataResult?.metadataClient
 
@@ -169,19 +156,26 @@ internal object PlaybackFallbackLadderResolver {
         val botDetectedClients = mutableSetOf<String>()
         var gateFailure: PlaybackErrorMapper.PlaybackGateFailure? = null
 
-        fun authMode(): String =
-            when {
-                canUseLoggedInPlayback -> "logged-in"
-                hasLoginCookie -> "cookie-only"
-                else -> "visitor"
-            }
-
         var streamPlayerResponse: PlayerResponse? = null
         var streamClientUsed: YouTubeClient? = null
         var resolvedCandidate: ResolvedStreamCandidate? = null
         var didRepairAuthAfterBotDetection = false
 
         val isMetered = networkMetered ?: connectivityManager.isActiveNetworkMetered
+
+        suspend fun requestPlayer(client: YouTubeClient): PlayerResponse? {
+            val useLogin = authState.hasPlaybackLoginContext && client.loginSupported
+            val result = YouTube.player(
+                videoId = videoId,
+                playlistId = playlistId,
+                client = client,
+                signatureTimestamp = signatureTimestamp,
+                setLogin = useLogin,
+                authState = authState,
+            )
+            // A guest request cannot establish that the saved account is invalid.
+            return result.getPlaybackPlayerResponseOrNull(videoId, if (useLogin) authState else PlaybackAuthState.EMPTY)
+        }
 
         for ((index, candidateClient) in streamClients.withIndex()) {
             var client = candidateClient
@@ -207,7 +201,7 @@ internal object PlaybackFallbackLadderResolver {
             )
 
             if (client != PlaybackClientSelector.MAIN_CLIENT && client.loginRequired && !canUseLoggedInPlayback) {
-                Timber.tag(TAG).i("Skipping client ${PlaybackClientSelector.describeClient(client)} - requires login but auth mode is ${authMode()}")
+                Timber.tag(TAG).i("Skipping client ${PlaybackClientSelector.describeClient(client)} - requires login")
                 if (re.muwmix.yuma.BuildConfig.DEBUG) {
                     re.muwmix.yuma.playback.PlaybackTiming.log(
                         "STREAM_CLIENT_SKIPPED",
@@ -225,15 +219,7 @@ internal object PlaybackFallbackLadderResolver {
                     metadataPlayerResponse
                 } else {
                     Timber.tag(TAG).i("Fetching player response for fallback client: ${PlaybackClientSelector.describeClient(client)}")
-                    YouTube
-                        .player(
-                            videoId = videoId,
-                            playlistId = playlistId,
-                            client = client,
-                            signatureTimestamp = signatureTimestamp,
-                            setLogin = canUseLoggedInPlayback,
-                            authState = authState,
-                        ).getPlaybackPlayerResponseOrNull(videoId, authState)
+                    requestPlayer(client)
                 }
 
             if (streamPlayerResponse == null) {
@@ -297,16 +283,7 @@ internal object PlaybackFallbackLadderResolver {
                             PlaybackClientSelector.describeClient(client),
                             videoId,
                         )
-                        streamPlayerResponse =
-                            YouTube
-                                .player(
-                                    videoId = videoId,
-                                    playlistId = playlistId,
-                                    client = client,
-                                    signatureTimestamp = signatureTimestamp,
-                                    setLogin = canUseLoggedInPlayback,
-                                    authState = authState,
-                                ).getPlaybackPlayerResponseOrNull(videoId, authState)
+                        streamPlayerResponse = requestPlayer(client)
 
                         if (streamPlayerResponse == null) continue
 
@@ -332,8 +309,9 @@ internal object PlaybackFallbackLadderResolver {
                         PlaybackClientSelector.describeClient(client),
                     )
                 } else {
+                    val authMode = if (canUseLoggedInPlayback && client.loginSupported) "logged-in" else "visitor"
                     val statusMessage =
-                        "Player response status not OK for ${PlaybackClientSelector.describeClient(client)} [auth=${authMode()}]: " +
+                        "Player response status not OK for ${PlaybackClientSelector.describeClient(client)} [auth=$authMode]: " +
                             "${playabilityStatus.status}, reason: $reason, loginRecovery: $isLoginRecovery, botDetection: $isBotDetection"
                     if (isLoginRecovery) {
                         Timber.tag(TAG).i(statusMessage)

@@ -242,7 +242,10 @@ object PlaybackStreamFetcher {
                 if (attemptResult.isSuccess) return Result.success(attemptResult.getOrThrow())
 
                 lastError = attemptResult.exceptionOrNull()
-                if (lastError is kotlinx.coroutines.CancellationException) {
+                if (lastError is kotlinx.coroutines.CancellationException ||
+                    lastError is LoginRequiredForPlaybackException ||
+                    lastError is YTPlayerUtils.InvalidPlaybackLoginContextException
+                ) {
                     throw lastError
                 }
                 Timber.tag(logTag).w(

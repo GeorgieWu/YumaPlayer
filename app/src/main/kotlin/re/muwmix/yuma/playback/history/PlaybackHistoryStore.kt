@@ -42,7 +42,7 @@ import re.muwmix.yuma.utils.YTPlayerUtils
 import re.muwmix.yuma.utils.dataStore
 import re.muwmix.yuma.utils.get
 import re.muwmix.yuma.utils.reportException
-import re.muwmix.yuma.utils.retryWithoutPlaybackLoginContext
+import re.muwmix.yuma.utils.withPlaybackAuthRepair
 import timber.log.Timber
 import java.sql.SQLException
 import java.time.LocalDateTime
@@ -183,7 +183,7 @@ internal class PlaybackHistoryStore(
 
         val tracking =
             service.historyCoordinator.remoteTrackingCache[mediaId]
-                ?: service.retryWithoutPlaybackLoginContext {
+                ?: service.withPlaybackAuthRepair {
                     YTPlayerUtils.playerResponseForMetadata(targetId)
                 }.onFailure { throwable ->
                     if (throwable is CancellationException) throw throwable

@@ -7,7 +7,11 @@
 package re.muwmix.yuma.utils
 
 import androidx.media3.common.PlaybackException
+import io.mockk.every
+import io.mockk.mockk
 import kotlinx.coroutines.CancellationException
+import re.muwmix.yuma.innertube.PlaybackAuthState
+import re.muwmix.yuma.innertube.models.response.PlayerResponse
 import re.muwmix.yuma.ui.player.PlaybackErrorKind
 import re.muwmix.yuma.ui.player.PlaybackRecoveryAction
 import re.muwmix.yuma.ui.player.findCause
@@ -21,6 +25,40 @@ import org.junit.Test
 import java.io.IOException
 
 class PlaybackErrorMapperTest {
+
+    @Test
+    fun explicitVerificationStopsBothPlayerResponsePathsAndOffersConfirmation() {
+        for (reason in listOf(
+            "请登录，以便我们确认你不是聊天机器人",
+            "請登入，以便確認你不是機器人",
+            "Sign in to confirm you're not a bot",
+        )) {
+            assertTrue(PlaybackErrorMapper.isLoginRecoveryError("UNPLAYABLE", reason))
+            assertTrue(PlaybackErrorMapper.isBotDetectionError(reason))
+            val response = mockk<PlayerResponse> {
+                every { playabilityStatus } returns PlayerResponse.PlayabilityStatus("UNPLAYABLE", reason)
+            }
+            val result = Result.success(response)
+            val auth = PlaybackAuthState.EMPTY
+            val metadata = runCatching { result.getPlaybackPlayerResponseOrThrow("track", auth) }
+            val fallback = runCatching { result.getPlaybackPlayerResponseOrNull("track", auth) }
+            for (failure in listOf(metadata.exceptionOrNull(), fallback.exceptionOrNull())) {
+                assertTrue(failure is LoginRequiredForPlaybackException)
+                val info = TestPlaybackException("Source error", IOException(failure), PlaybackException.ERROR_CODE_IO_UNSPECIFIED)
+                    .toPlaybackErrorInfo()
+                assertEquals(PlaybackErrorKind.ConfirmationRequired, info.kind)
+                assertEquals("https://music.youtube.com/watch?v=track", info.loginRecoveryUrl)
+            }
+        }
+    }
+
+    @Test
+    fun ordinaryUnavailabilityDoesNotAskForLogin() {
+        val status = PlayerResponse.PlayabilityStatus("UNPLAYABLE", "该视频在你所在的国家或地区无法播放")
+        PlaybackErrorMapper.checkPlaybackConfirmation("track", status)
+        assertFalse(PlaybackErrorMapper.isLoginRecoveryError(status.status, status.reason))
+        assertFalse(PlaybackErrorMapper.isBotDetectionError("机器人大战"))
+    }
 
     @Test
     fun loginRequired_returnsTrueRegardlessOfReason() {
@@ -100,16 +138,9 @@ class PlaybackErrorMapperTest {
         assertFalse(PlaybackErrorMapper.isLoginRecoveryError("CANCELLED", cancellation.message))
         assertFalse(PlaybackErrorMapper.isBotDetectionError(cancellation.message.orEmpty()))
 
-        var rethrown: Throwable? = null
-        try {
-            val caught: Throwable = cancellation
-            if (caught is CancellationException) {
-                throw caught
-            }
-        } catch (e: Throwable) {
-            rethrown = e
-        }
-        assertSame(cancellation, rethrown)
+        val result = Result.failure<PlayerResponse>(cancellation)
+        val fallback = runCatching { result.getPlaybackPlayerResponseOrNull("song", PlaybackAuthState.EMPTY) }
+        assertSame(cancellation, fallback.exceptionOrNull())
     }
 
     @Test

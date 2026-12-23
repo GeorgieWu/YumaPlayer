@@ -10,6 +10,8 @@ import re.muwmix.yuma.playback.engine.*
 import re.muwmix.yuma.playback.service.resolvePlaybackDataSpec
 
 import android.net.Uri
+import androidx.media3.common.MediaItem
+import androidx.media3.common.PlaybackException
 import androidx.media3.datasource.DataSpec
 import androidx.media3.datasource.HttpDataSource
 import androidx.media3.datasource.cache.Cache
@@ -25,13 +27,16 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import re.muwmix.yuma.constants.PlaybackSource
+import re.muwmix.yuma.innertube.YouTube
 import re.muwmix.yuma.playback.engine.PlayerEngineHolder
 import re.muwmix.yuma.playback.recovery.NetworkStallReviver
 import re.muwmix.yuma.playback.recovery.PlaybackRecoveryEngine
+import re.muwmix.yuma.playback.recovery.RecoveryDecision
 import re.muwmix.yuma.playback.recovery.StreamErrorRouter
 import re.muwmix.yuma.playback.resolvers.StreamUrl
 import re.muwmix.yuma.playback.resolvers.updateActualPlaybackSources
 import re.muwmix.yuma.utils.AuthScopedCacheValue
+import re.muwmix.yuma.utils.StreamClientUtils
 import re.muwmix.yuma.utils.StreamUrlCache
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -164,6 +169,44 @@ class SourceIsolatedRecoveryTest {
         verify(exactly = 0) { dCache.removeResource(legacyFlac) }
         verify(exactly = 0) { pCache.removeResource(v2Yt) }
         verify(exactly = 0) { dCache.removeResource(mediaId) }
+    }
+
+    @Test
+    fun forbiddenStreamChecksCachedExpiryAndAccountBeforeBlockingClient() {
+        val url = "https://yt.example/stream?c=WEB_CREATOR"
+        val client = StreamClientUtils.resolveRequestProfile(url).clientKey
+        val fingerprint = YouTube.currentPlaybackAuthState().fingerprint
+        val dataSpec = DataSpec.Builder().setUri(Uri.parse(url)).setPosition(123456L).build()
+        val forbidden = HttpDataSource.InvalidResponseCodeException(
+            403, "Forbidden", null, emptyMap(), dataSpec, byteArrayOf(),
+        )
+        val error = object : PlaybackException(
+            "Source error", forbidden, PlaybackException.ERROR_CODE_IO_BAD_HTTP_STATUS, mockk(relaxed = true), 0L,
+        ) {}
+        val fresh = AuthScopedCacheValue(url, Long.MAX_VALUE, fingerprint)
+        val cases = listOf(fresh.copy(expiresAtMs = 0), fresh.copy(authFingerprint = "previous-account"), fresh)
+        for ((index, entry) in cases.withIndex()) {
+            val id = "forbiddenTrack$index"
+            val item = MediaItem.Builder().setMediaId(id).build()
+            val player = mockk<PlaybackRecoveryEngine.PlayerActions>(relaxed = true) {
+                every { currentMediaItem } returns item
+                every { registerRetryAttempt(id) } returns true
+            }
+            var cached: AuthScopedCacheValue? = entry
+            val cache = mockk<PlaybackRecoveryEngine.CacheOps>(relaxed = true) {
+                every { getCachedFailedPlaybackUrl(id, url) } answers { cached }
+                every { getCachedExtractorFailedPlaybackUrl(id, url) } returns null
+                every { invalidatePlaybackUrlCache(id) } answers { cached = null }
+            }
+            val router = StreamErrorRouter(
+                CoroutineScope(Dispatchers.Unconfined), player, cache, { true },
+                mockk(relaxed = true), mockk(relaxed = true),
+            )
+            assertEquals(RecoveryDecision.Retry, router.onPlayerError(error))
+            assertNull(cached)
+            assertEquals(entry == fresh, StreamUrlCache.isStreamClientTemporarilyBlocked(id, client, fingerprint))
+            verify(exactly = 1) { cache.invalidatePlaybackUrlCache(id) }
+        }
     }
 
     @Test

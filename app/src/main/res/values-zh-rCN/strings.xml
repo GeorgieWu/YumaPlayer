@@ -116,6 +116,10 @@
     <string name="sleep_timer">睡眠计时器</string>
     <string name="end_of_song">歌曲结束</string>
     <string name="error_no_stream">没有可用的流媒体</string>
+    <string name="playback_confirmation_required">播放前需要确认</string>
+    <string name="playback_requires_youtube_music_confirmation">请在 YouTube Music 中完成播放确认，然后返回 Yuma 重试。</string>
+    <string name="playback_login_refresh_required">需要重新登录 YouTube Music</string>
+    <string name="playback_requires_youtube_music_login_refresh">请重新登录 YouTube Music，然后返回 Yuma 重试。</string>
     <string name="error_no_internet">无网络连接</string>
     <string name="error_timeout">超时</string>
     <string name="error_unknown">未知错误</string>

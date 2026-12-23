@@ -9,6 +9,7 @@ package re.muwmix.yuma.utils
 import androidx.media3.common.PlaybackException
 import io.ktor.client.plugins.ClientRequestException
 import io.ktor.http.HttpStatusCode
+import kotlinx.coroutines.CancellationException
 import re.muwmix.yuma.innertube.PlaybackAuthState
 import re.muwmix.yuma.innertube.models.response.PlayerResponse
 import timber.log.Timber
@@ -79,7 +80,8 @@ object PlaybackErrorMapper {
 
     fun isBotDetectionError(reason: String): Boolean {
         val lower = reason.lowercase(Locale.US)
-        return "bot" in lower ||
+        return requiresHumanConfirmation(lower) ||
+            "bot" in lower ||
             "unusual traffic" in lower ||
             "automated" in lower ||
             "confirm" in lower && "not a" in lower ||
@@ -87,11 +89,25 @@ object PlaybackErrorMapper {
             "verify" in lower && "human" in lower
     }
 
+    private fun requiresHumanConfirmation(reason: String): Boolean =
+        ("请登录" in reason && "机器人" in reason) ||
+            ("請登入" in reason && "機器人" in reason) ||
+            ("sign in" in reason && ("not a bot" in reason || "not a robot" in reason))
+
+    internal fun checkPlaybackConfirmation(videoId: String, status: PlayerResponse.PlayabilityStatus) {
+        val reason = status.reason ?: return
+        if (status.status != "OK" && requiresHumanConfirmation(reason.lowercase(Locale.US))) {
+            throw LoginRequiredForPlaybackException(
+                videoId, "https://music.youtube.com/watch?v=$videoId", reason,
+            )
+        }
+    }
+
     fun isLoginRecoveryError(status: String?, reason: String?): Boolean {
         val upperStatus = status?.uppercase(Locale.US).orEmpty()
         val lowerReason = reason.orEmpty().lowercase(Locale.US)
 
-        if (upperStatus == "LOGIN_REQUIRED") {
+        if (upperStatus == "LOGIN_REQUIRED" || requiresHumanConfirmation(lowerReason)) {
             return true
         }
 
@@ -120,7 +136,7 @@ object PlaybackErrorMapper {
 
     fun isLoginRecoveryError(reason: String): Boolean {
         val lower = reason.lowercase(Locale.US)
-        if ("login_required" in lower) return true
+        if ("login_required" in lower || requiresHumanConfirmation(lower)) return true
         return "confirm your age" in lower ||
             "age-restricted" in lower ||
             "age restricted" in lower ||
@@ -168,7 +184,7 @@ object PlaybackErrorMapper {
             throwInvalidPlaybackLoginContextIfNeeded(videoId, authState, failure)
             throw failure
         }
-        return result.getOrThrow()
+        return result.getOrThrow().also { checkPlaybackConfirmation(videoId, it.playabilityStatus) }
     }
 
     fun getPlaybackPlayerResponseOrNull(
@@ -178,18 +194,16 @@ object PlaybackErrorMapper {
     ): PlayerResponse? {
         val failure = result.exceptionOrNull()
         if (failure != null) {
+            if (failure is CancellationException) throw failure
             throwInvalidPlaybackLoginContextIfNeeded(videoId, authState, failure)
             return null
         }
-        return result.getOrNull()
+        return result.getOrNull()?.also { checkPlaybackConfirmation(videoId, it.playabilityStatus) }
     }
 }
 
 internal fun Throwable.isJavaScriptPlayerExtractorFailure(): Boolean =
     PlaybackErrorMapper.isJavaScriptPlayerExtractorFailure(this)
-
-internal fun Throwable.isInvalidPlaybackLoginContextFailure(): Boolean =
-    PlaybackErrorMapper.isInvalidPlaybackLoginContextFailure(this)
 
 internal fun Result<PlayerResponse>.getPlaybackPlayerResponseOrThrow(
     videoId: String,

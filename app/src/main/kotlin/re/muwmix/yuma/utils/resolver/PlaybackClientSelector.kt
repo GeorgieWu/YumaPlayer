@@ -134,6 +134,9 @@ object PlaybackClientSelector {
         }
     }
 
+    internal fun useVisionOsFastPath(authState: PlaybackAuthState, includeVisionOs: Boolean): Boolean =
+        includeVisionOs && !authState.hasLoginCookie
+
     fun buildStreamClientOrder(
         preferredStreamClient: PlayerStreamClient,
         authState: PlaybackAuthState,
@@ -153,15 +156,8 @@ object PlaybackClientSelector {
             } else {
                 STREAM_FALLBACK_CLIENTS.filterNot { it == VISIONOS }
             }
-        val orderedFallbackClients =
-            if (authState.hasPlaybackLoginContext) {
-                fallbackPool.filter { it.loginSupported } + fallbackPool.filterNot { it.loginSupported }
-            } else {
-                fallbackPool
-            }
-
-        val order = buildList {
-            if (includeVisionOs) {
+        val candidates = buildList {
+            if (useVisionOsFastPath(authState, includeVisionOs)) {
                 add(VISIONOS)
             }
 
@@ -170,20 +166,10 @@ object PlaybackClientSelector {
                 add(WEB_REMIX)
             }
             add(preferredYouTubeClient)
-            addAll(orderedFallbackClients)
-            if (preferredYouTubeClient != MAIN_CLIENT) add(MAIN_CLIENT)
-            if (preferredStreamClient == PlayerStreamClient.WEB_REMIX) {
-                addAll(fallbackPool)
-            }
-        }.distinct().also { built ->
-            if (re.muwmix.yuma.BuildConfig.DEBUG) {
-                re.muwmix.yuma.playback.PlaybackTiming.log(
-                    "STREAM_CLIENT_ORDER_BUILT",
-                    extra = "count=${built.size} login=${authState.hasPlaybackLoginContext}",
-                )
-            }
-        }
-        return order
+            addAll(fallbackPool)
+        }.distinct()
+        // Apply account priority to the entire list, including the previous track's client.
+        return if (authState.hasPlaybackLoginContext) candidates.sortedByDescending { it.loginSupported } else candidates
     }
 
     internal fun describeClient(client: YouTubeClient): String = "${client.clientName}@${client.clientVersion}"

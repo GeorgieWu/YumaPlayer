@@ -6,14 +6,12 @@
 
 package re.muwmix.yuma.innertube.playback
 
-import io.ktor.client.plugins.ClientRequestException
 import io.ktor.client.request.HttpRequestBuilder
 import io.ktor.client.request.get
 import io.ktor.client.request.parameter
 import io.ktor.client.request.post
 import io.ktor.client.request.setBody
 import io.ktor.client.statement.HttpResponse
-import io.ktor.http.HttpStatusCode
 import re.muwmix.yuma.innertube.models.Context
 import re.muwmix.yuma.innertube.models.YouTubeClient
 import re.muwmix.yuma.innertube.models.YouTubeLocale
@@ -36,46 +34,8 @@ internal class InnerTubePlayback(private val http: InnerTubeHttp) {
         authState: PlaybackAuthState,
         locale: YouTubeLocale,
     ): HttpResponse = http.withRetry {
+        // Keep the requested identity across retries. The playback coordinator handles stale channels.
         val includeDataSyncId = setLogin && client.loginSupported && !authState.dataSyncId.isNullOrBlank()
-        try {
-            executePlayerRequest(
-                client = client,
-                videoId = videoId,
-                playlistId = playlistId,
-                signatureTimestamp = signatureTimestamp,
-                poToken = poToken,
-                setLogin = setLogin,
-                authState = authState,
-                includeDataSyncId = includeDataSyncId,
-                locale = locale,
-            )
-        } catch (failure: Throwable) {
-            if (!shouldRetryPlayerRequestWithoutDataSyncId(failure, includeDataSyncId)) throw failure
-            executePlayerRequest(
-                client = client,
-                videoId = videoId,
-                playlistId = playlistId,
-                signatureTimestamp = signatureTimestamp,
-                poToken = poToken,
-                setLogin = false,
-                authState = authState,
-                includeDataSyncId = false,
-                locale = locale,
-            )
-        }
-    }
-
-    private suspend fun executePlayerRequest(
-        client: YouTubeClient,
-        videoId: String,
-        playlistId: String?,
-        signatureTimestamp: Int?,
-        poToken: String?,
-        setLogin: Boolean,
-        authState: PlaybackAuthState,
-        includeDataSyncId: Boolean,
-        locale: YouTubeLocale,
-    ): HttpResponse =
         http.client.post(client.requestApiUrl("player")) {
             with(http) {
                 ytClient(client, setLogin = setLogin, authState = authState)
@@ -119,19 +79,6 @@ internal class InnerTubePlayback(private val http: InnerTubeHttp) {
                 ),
             )
         }
-
-    private fun shouldRetryPlayerRequestWithoutDataSyncId(
-        failure: Throwable,
-        includeDataSyncId: Boolean,
-    ): Boolean {
-        if (!includeDataSyncId) return false
-        val clientError = failure as? ClientRequestException ?: return false
-        if (clientError.response.status != HttpStatusCode.BadRequest) return false
-        val message = clientError.message.orEmpty()
-        if (!message.contains("/youtubei/v1/player", ignoreCase = true)) return false
-        if (message.contains("Origin doesn't match Host", ignoreCase = true)) return false
-        return message.contains("INVALID_ARGUMENT", ignoreCase = true) ||
-            message.contains("invalid argument", ignoreCase = true)
     }
 
     private fun HttpRequestBuilder.appendPlaybackStatsClientParams(

@@ -14,7 +14,7 @@ import re.muwmix.yuma.R
 import re.muwmix.yuma.constants.AudioQuality
 import re.muwmix.yuma.playback.MusicService
 import re.muwmix.yuma.utils.YTPlayerUtils
-import re.muwmix.yuma.utils.retryWithoutPlaybackLoginContext
+import re.muwmix.yuma.utils.withPlaybackAuthRepair
 import timber.log.Timber
 
 internal fun MusicService.resolveYtPlaybackResponse(
@@ -26,7 +26,7 @@ internal fun MusicService.resolveYtPlaybackResponse(
 ): YTPlayerUtils.PlaybackData {
     val playbackData =
         runBlocking(Dispatchers.IO) {
-            retryWithoutPlaybackLoginContext {
+            withPlaybackAuthRepair {
                 YTPlayerUtils.playerResponseForPlayback(
                     mediaId,
                     audioQuality = qualityOverride ?: if (shouldBypassFlac) AudioQuality.LOW else configCollector.audioQuality,
