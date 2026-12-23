@@ -14,6 +14,7 @@ import re.muwmix.yuma.constants.PlayerStreamClient
 import re.muwmix.yuma.innertube.PlaybackAuthState
 import re.muwmix.yuma.innertube.YouTube
 import re.muwmix.yuma.innertube.models.YouTubeClient
+import re.muwmix.yuma.innertube.models.YouTubeClient.Companion.VISIONOS
 import re.muwmix.yuma.innertube.models.YouTubeClient.Companion.WEB_REMIX
 import re.muwmix.yuma.innertube.models.response.PlayerResponse
 import re.muwmix.yuma.utils.PlaybackErrorMapper
@@ -64,7 +65,10 @@ internal object PlaybackFallbackLadderResolver {
                 )
         }
 
-        if (PlaybackClientSelector.useVisionOsFastPath(authState, allowVisionOs)) {
+        val visionOsAvailable = allowVisionOs && !StreamUrlCache.isStreamClientTemporarilyBlocked(
+            videoId, StreamClientUtils.buildClientKey(VISIONOS), authState.fingerprint,
+        )
+        if (PlaybackClientSelector.useVisionOsFastPath(authState, visionOsAvailable)) {
             val fastPathData =
                 VisionOsFastPathResolver.tryVisionOsFastPath(
                     videoId = videoId,
@@ -87,6 +91,8 @@ internal object PlaybackFallbackLadderResolver {
         val signatureTimestamp = PlaybackStreamUrlDecipher.getSignatureTimestampOrNull(videoId)
         Timber.tag(TAG).v("Signature timestamp: $signatureTimestamp")
 
+        // Cache identity must remain stable when another track is prefetched.
+        var sessionState = authState
         val metadataFetchResult =
             runCatching {
                 PlaybackMetadataFetcher.fetchMetadataForPlayback(
@@ -102,7 +108,7 @@ internal object PlaybackFallbackLadderResolver {
                     e is LoginRequiredForPlaybackException ||
                     e is InvalidPlaybackLoginContextException
                 ) throw e
-                Timber.tag(TAG).w(e, "Metadata fetch failed for videoId: $videoId")
+                Timber.tag(TAG).w("Metadata fetch failed for %s (%s)", videoId, e.javaClass.simpleName)
             }
         val metadataResult = metadataFetchResult.getOrNull()
         var metadataPlayerResponse = metadataResult?.playerResponse
@@ -112,6 +118,9 @@ internal object PlaybackFallbackLadderResolver {
             canUseLoggedInPlayback = authState.hasPlaybackLoginContext
         }
         val metadataClient = metadataResult?.metadataClient
+        val rejectedMetadataClient = metadataFetchResult.exceptionOrNull()
+            ?.takeIf(PlaybackErrorMapper::isPlayerArgumentFailure)
+            ?.let { PlaybackClientSelector.resolveMetadataClient(authState) }
 
         val preferredYouTubeClient = PlaybackClientSelector.resolvePreferredPlaybackClient(preferredStreamClient, authState)
         if (
@@ -141,11 +150,12 @@ internal object PlaybackFallbackLadderResolver {
         }
         val streamClients =
             orderedClients.filterNot { client ->
+                if (client == rejectedMetadataClient) return@filterNot true
                 val blocked =
                     StreamUrlCache.isStreamClientTemporarilyBlocked(
                         videoId = videoId,
                         clientKey = StreamClientUtils.buildClientKey(client),
-                        authFingerprint = authState.fingerprint,
+                        authFingerprint = sessionState.fingerprint,
                     )
                 if (blocked) {
                     Timber.tag(TAG).w("Temporarily blocked stream client for $videoId: ${PlaybackClientSelector.describeClient(client)}")
@@ -256,7 +266,7 @@ internal object PlaybackFallbackLadderResolver {
                     val repairedAuthState =
                         PlaybackAuthCoordinator.repairAuthStateAfterBotDetection(
                             videoId = videoId,
-                            authState = authState,
+                            authState = sessionState,
                             reason = "bot-detection recovery on ${client.clientName}",
                         )
                     val shouldUseWebRemix =
@@ -264,8 +274,11 @@ internal object PlaybackFallbackLadderResolver {
                             PlaybackAuthCoordinator.hasCompleteWebPlaybackPoToken(repairedAuthState) &&
                             client != WEB_REMIX
 
-                    if (repairedAuthState.fingerprint != authState.fingerprint || shouldUseWebRemix) {
-                        authState = repairedAuthState
+                    if (repairedAuthState != sessionState || shouldUseWebRemix) {
+                        if (repairedAuthState != sessionState) {
+                            sessionState = repairedAuthState
+                            authState = repairedAuthState
+                        }
                         canUseLoggedInPlayback = authState.hasPlaybackLoginContext
                         client = if (shouldUseWebRemix) WEB_REMIX else client
                         didRepairAuthAfterBotDetection = true
@@ -362,6 +375,7 @@ internal object PlaybackFallbackLadderResolver {
                     canUseLoggedInPlayback = canUseLoggedInPlayback,
                     expectedDurationMs = expectedDurationMs,
                     authState = authState,
+                    sessionFingerprint = sessionState.fingerprint,
                     fetchAttemptId = fetchAttemptId,
                     clientAttemptStartNanos = clientAttemptStartNanos,
                     tryIndex = index + 1,
@@ -475,7 +489,7 @@ internal object PlaybackFallbackLadderResolver {
             streamPlayerResponse = streamPlayerResponse,
             metadataPlayerResponse = metadataPlayerResponse ?: streamPlayerResponse,
             audioQuality = audioQuality,
-            authState = authState,
+            authState = sessionState,
             fetchAttemptId = fetchAttemptId,
             fetchStartNanos = fetchStartNanos,
         )

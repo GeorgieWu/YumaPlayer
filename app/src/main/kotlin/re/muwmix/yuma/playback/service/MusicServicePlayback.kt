@@ -258,6 +258,7 @@ internal fun MusicService.resolvePlaybackDataSpec(
     val playbackData = try {
         resolveYtPlaybackResponse(
             mediaId = mediaId,
+            position = dataSpec.position,
             shouldBypassFlac = shouldBypassFlac,
             isMeteredConnection = isMeteredConnection,
             qualityOverride = cacheYtOverride,

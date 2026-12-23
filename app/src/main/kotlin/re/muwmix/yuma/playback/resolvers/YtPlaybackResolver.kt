@@ -23,6 +23,7 @@ internal fun MusicService.resolveYtPlaybackResponse(
     isMeteredConnection: Boolean,
     qualityOverride: AudioQuality? = null,
     preferMp4: Boolean = false,
+    position: Long = 0L,
 ): YTPlayerUtils.PlaybackData {
     val playbackData =
         runBlocking(Dispatchers.IO) {
@@ -33,7 +34,7 @@ internal fun MusicService.resolveYtPlaybackResponse(
                     connectivityManager = connectivityManager,
                     preferredStreamClient = configCollector.preferredStreamClient,
                     networkMetered = isMeteredConnection,
-                    pinnedFormat = if (preferMp4) null else pinnedStreamFormat(mediaId),
+                    pinnedFormat = if (preferMp4) null else pinnedStreamFormat(mediaId)?.copy(resumePosition = position),
                     preferMp4 = preferMp4,
                 )
             }.recoverCatching { youtubeFailure ->
@@ -129,6 +130,7 @@ internal fun MusicService.resolveYtPlaybackDataSpec(
 ): DataSpec {
     val playbackData = resolveYtPlaybackResponse(
         mediaId = mediaId,
+        position = dataSpec.position,
         shouldBypassFlac = shouldBypassFlac,
         isMeteredConnection = isMeteredConnection,
     )

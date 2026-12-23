@@ -10,7 +10,6 @@ import re.muwmix.yuma.innertube.PlaybackAuthState
 import re.muwmix.yuma.innertube.YouTube
 import re.muwmix.yuma.innertube.models.YouTubeClient
 import re.muwmix.yuma.innertube.models.response.PlayerResponse
-import re.muwmix.yuma.utils.StreamUrlCache
 import re.muwmix.yuma.utils.getPlaybackPlayerResponseOrThrow
 import re.muwmix.yuma.utils.potoken.BotGuardTokenGenerator
 import re.muwmix.yuma.utils.resolver.PlaybackClientSelector
@@ -27,6 +26,30 @@ internal data class PlaybackMetadataResult(
 internal object PlaybackMetadataFetcher {
     private const val TAG = "PlaybackMetadataFetcher"
 
+    // The provider already caches by session and video. Never publish a track's
+    // temporary credentials to the account shared by playback and prefetch.
+    internal suspend fun requestState(
+        videoId: String,
+        client: YouTubeClient,
+        session: PlaybackAuthState,
+    ): PlaybackAuthState {
+        val visitor = session.visitorData?.takeIf { it.isNotBlank() } ?: return session
+        if (!client.useWebPoTokens) return session
+        val tokens = try {
+            BotGuardTokenGenerator.mintToken(videoId, visitor)
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Timber.tag(TAG).w("Playback credentials unavailable (%s)", e.javaClass.simpleName)
+            null
+        } ?: return session
+        return session.copy(
+            poTokenGvs = tokens.sessionToken,
+            poTokenPlayer = tokens.playerToken,
+            webClientPoTokenEnabled = true,
+        )
+    }
+
     suspend fun fetchMetadataForPlayback(
         videoId: String,
         playlistId: String?,
@@ -38,10 +61,8 @@ internal object PlaybackMetadataFetcher {
             Timber.tag(TAG).w("Refusing to fetch YouTube playback metadata for unresolved Spotify placeholder: %s", videoId)
             throw IllegalArgumentException("Unresolved Spotify placeholder: $videoId")
         }
-        var authState = initialAuthState
-        val sessionId = authState.visitorData
-
-        val metadataClient = PlaybackClientSelector.resolveMetadataClient(authState)
+        val metadataClient = PlaybackClientSelector.resolveMetadataClient(initialAuthState)
+        val authState = requestState(videoId, metadataClient, initialAuthState)
         if (re.muwmix.yuma.BuildConfig.DEBUG) {
             re.muwmix.yuma.playback.PlaybackTiming.log(
                 "METADATA_CLIENT_SELECTED",
@@ -53,40 +74,6 @@ internal object PlaybackMetadataFetcher {
 
         Timber.tag(TAG).i("Fetching metadata response using client: ${metadataClient.clientName}")
 
-        var metadataPoToken: String? = null
-        if (metadataClient.useWebPoTokens && sessionId != null) {
-            val cachedToken = StreamUrlCache.getCachedPoToken(sessionId)
-            if (cachedToken != null) {
-                Timber.tag(TAG).i("🔥 Using CACHED PoToken for metadata (saved ~10s)")
-                metadataPoToken = cachedToken.playerToken
-                YouTube.authState = YouTube.authState.copy(
-                    poTokenGvs = cachedToken.sessionToken,
-                    poTokenPlayer = cachedToken.playerToken,
-                    webClientPoTokenEnabled = true,
-                )
-                authState = YouTube.authState
-            } else {
-                try {
-                    Timber.tag(TAG).i("Generating NEW PoToken for metadata (heavy operation)")
-                    val tokenResult = BotGuardTokenGenerator.mintToken(videoId, sessionId)
-                    metadataPoToken = tokenResult?.playerToken
-                    tokenResult?.let {
-                        StreamUrlCache.cachePoToken(sessionId, it.playerToken, it.sessionToken)
-                        YouTube.authState = YouTube.authState.copy(
-                            poTokenGvs = it.sessionToken,
-                            poTokenPlayer = it.playerToken,
-                            webClientPoTokenEnabled = true,
-                        )
-                        authState = YouTube.authState
-                    }
-                } catch (e: kotlinx.coroutines.CancellationException) {
-                    throw e
-                } catch (e: Exception) {
-                    Timber.tag(TAG).w(e, "PoToken generation failed for metadata request")
-                }
-            }
-        }
-
         val metadataStartNanos = if (re.muwmix.yuma.BuildConfig.DEBUG) {
             re.muwmix.yuma.playback.PlaybackTiming.nowNanos()
         } else 0L
@@ -96,7 +83,6 @@ internal object PlaybackMetadataFetcher {
                 playlistId = playlistId,
                 client = metadataClient,
                 signatureTimestamp = signatureTimestamp,
-                poToken = metadataPoToken,
                 setLogin = authState.hasPlaybackLoginContext && metadataClient.loginSupported,
                 authState = authState,
             )
@@ -138,48 +124,13 @@ internal object PlaybackMetadataFetcher {
         Timber.tag(TAG).i("Fetching metadata player response for videoId: $videoId")
 
         val signatureTimestamp = PlaybackStreamUrlDecipher.getSignatureTimestampOrNull(videoId)
-        var currentAuthState = authState
-        val sessionId = currentAuthState.visitorData
-        var poToken: String? = null
-
-        if (PlaybackClientSelector.MAIN_CLIENT.useWebPoTokens && sessionId != null) {
-            val cachedToken = StreamUrlCache.getCachedPoToken(sessionId)
-            if (cachedToken != null) {
-                poToken = cachedToken.playerToken
-                YouTube.authState = YouTube.authState.copy(
-                    poTokenGvs = cachedToken.sessionToken,
-                    poTokenPlayer = cachedToken.playerToken,
-                    webClientPoTokenEnabled = true,
-                )
-                currentAuthState = YouTube.authState
-            } else {
-                try {
-                    val tokenResult = BotGuardTokenGenerator.mintToken(videoId, sessionId)
-                    poToken = tokenResult?.playerToken
-                    tokenResult?.let {
-                        StreamUrlCache.cachePoToken(sessionId, it.playerToken, it.sessionToken)
-                        YouTube.authState = YouTube.authState.copy(
-                            poTokenGvs = it.sessionToken,
-                            poTokenPlayer = it.playerToken,
-                            webClientPoTokenEnabled = true,
-                        )
-                        currentAuthState = YouTube.authState
-                    }
-                } catch (e: kotlinx.coroutines.CancellationException) {
-                    throw e
-                } catch (e: Exception) {
-                    Timber.tag(TAG).w(e, "PoToken generation failed for metadata request")
-                }
-            }
-        }
-
+        val currentAuthState = requestState(videoId, PlaybackClientSelector.MAIN_CLIENT, authState)
         return YouTube
             .player(
                 videoId = videoId,
                 playlistId = playlistId,
                 client = PlaybackClientSelector.MAIN_CLIENT,
                 signatureTimestamp = signatureTimestamp,
-                poToken = poToken,
                 setLogin = true,
                 authState = currentAuthState,
             ).onSuccess { Timber.tag(TAG).d("Successfully fetched metadata") }

@@ -50,6 +50,19 @@ class PinnedStreamFormatTest {
     }
 
     @Test
+    fun resumeOnlyUsesTheCachedEncodingAtAValidByteOffset() {
+        val pin = PinnedStreamFormat(251, 45630603, resumePosition = 1048576L)
+        fun formats(format: PinnedStreamFormat) = PlaybackFormatSelector.selectAudioFormatCandidates(
+            response, AudioQuality.HIGH, true, format,
+        ).map { it.itag }
+
+        assertEquals(listOf(251), formats(pin))
+        assertEquals(emptyList<Int>(), formats(pin.copy(itag = 999)))
+        assertEquals(emptyList<Int>(), formats(pin.copy(contentLength = 1234567L)))
+        assertEquals(emptyList<Int>(), formats(pin.copy(resumePosition = pin.contentLength)))
+    }
+
+    @Test
     fun aPinIsIgnoredWhenThatFileIsNotOffered() {
         assertEquals(140, firstItag(AudioQuality.HIGH, metered = false, pinned = PinnedStreamFormat(251, 1000)))
         assertEquals(140, firstItag(AudioQuality.HIGH, metered = false, pinned = PinnedStreamFormat(774, 0)))

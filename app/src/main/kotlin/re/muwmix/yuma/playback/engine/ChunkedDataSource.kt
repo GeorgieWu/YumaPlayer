@@ -11,7 +11,9 @@ import androidx.media3.common.C
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.DataSource
 import androidx.media3.datasource.DataSpec
+import androidx.media3.datasource.HttpDataSource
 import androidx.media3.datasource.TransferListener
+import java.io.EOFException
 
 internal const val STREAM_CHUNK_BYTES: Long = 1024 * 1024L
 private const val SMALL_STREAM_CHUNK_BYTES: Long = 512 * 1024L
@@ -59,9 +61,7 @@ class ChunkedDataSource(
 
         if (total == null || total <= 0L) {
             passthrough = true
-            val length = upstream.open(dataSpec)
-            chunkOpen = true
-            return length
+            return openUpstream(dataSpec)
         }
 
         val end = if (dataSpec.length == C.LENGTH_UNSET.toLong()) {
@@ -90,9 +90,30 @@ class ChunkedDataSource(
             .setPosition(position)
             .setLength(length)
             .build()
-        upstream.open(spec)
+        openUpstream(spec)
         chunkRemaining = parseContentRangeLength(upstream.responseHeaders, length)
-        chunkOpen = true
+    }
+
+    private fun openUpstream(spec: DataSpec): Long {
+        try {
+            return upstream.open(spec).also { chunkOpen = true }
+        } catch (failure: Exception) {
+            // Media3 requires close even if open failed, including on a later chunk.
+            try {
+                upstream.close()
+            } catch (closeFailure: Exception) {
+                failure.addSuppressed(closeFailure)
+            }
+            if (failure is HttpDataSource.InvalidResponseCodeException) {
+                val client = spec.uri.getQueryParameter("c")?.takeIf { it.matches(CLIENT_NAME) } ?: "unknown"
+                android.util.Log.w(
+                    "YumaStream",
+                    "HTTP ${failure.responseCode} client=$client positionBytes=${spec.position} " +
+                        "length=${spec.length} initialPosition=${baseSpec?.position}",
+                )
+            }
+            throw failure
+        }
     }
 
     private fun resolveChunkBytes(uri: Uri): Long {
@@ -131,26 +152,20 @@ class ChunkedDataSource(
         if (passthrough) return upstream.read(buffer, offset, length)
         if (bytesRemaining == 0L) return C.RESULT_END_OF_INPUT
 
-        repeat(MAX_EMPTY_RANGES) {
-            if (chunkRemaining == 0L) {
-                closeChunk()
-                openChunk()
-            }
-            val bytesToRead = minOf(length.toLong(), chunkRemaining).toInt()
-            val read = upstream.read(buffer, offset, bytesToRead)
-            if (read != C.RESULT_END_OF_INPUT) {
-                position += read
-                chunkRemaining -= read
-                bytesRemaining -= read
-                if (re.muwmix.yuma.BuildConfig.DEBUG && !firstReadLogged && read > 0) {
-                    firstReadLogged = true
-                    PlaybackTiming.log("DATASOURCE_FIRST_READ", startNanos = openStartNanos, extra = "bytes=$read")
-                }
-                return read
-            }
-            chunkRemaining = 0L
+        if (chunkRemaining == 0L) openChunk()
+        val bytesToRead = minOf(length.toLong(), chunkRemaining).toInt()
+        val read = upstream.read(buffer, offset, bytesToRead)
+        if (read == C.RESULT_END_OF_INPUT) {
+            throw EOFException("Incomplete audio range at $position ($chunkRemaining bytes missing)")
         }
-        return C.RESULT_END_OF_INPUT
+        position += read
+        chunkRemaining -= read
+        bytesRemaining -= read
+        if (re.muwmix.yuma.BuildConfig.DEBUG && !firstReadLogged && read > 0) {
+            firstReadLogged = true
+            PlaybackTiming.log("DATASOURCE_FIRST_READ", startNanos = openStartNanos, extra = "bytes=$read")
+        }
+        return read
     }
 
     private fun closeChunk() {
@@ -176,7 +191,7 @@ class ChunkedDataSource(
     }
 
     private companion object {
-        const val MAX_EMPTY_RANGES = 3
+        val CLIENT_NAME = Regex("[A-Z0-9_]{1,40}")
         val CONTENT_RANGE_REGEX = Regex("""^bytes\s+(\d+)-(\d+)/(\d+|\*)$""", RegexOption.IGNORE_CASE)
     }
 

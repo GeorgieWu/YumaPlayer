@@ -10,7 +10,6 @@ import re.muwmix.yuma.innertube.PlaybackAuthState
 import re.muwmix.yuma.innertube.models.YouTubeClient
 import re.muwmix.yuma.innertube.models.response.PlayerResponse
 import re.muwmix.yuma.innertube.pages.NewPipeUtils
-import re.muwmix.yuma.utils.StreamClientUtils
 import re.muwmix.yuma.utils.isJavaScriptPlayerExtractorFailure
 import re.muwmix.yuma.utils.reportException
 import timber.log.Timber
@@ -34,7 +33,7 @@ object PlaybackStreamUrlDecipher {
 
     /**
      * Wrapper around the [NewPipeUtils.getStreamUrl] function which reports exceptions.
-     * Also patches cver to match the client version.
+     * Preserve the returned media URL, including the server's client version.
      */
     internal suspend fun findUrlOrNull(
         format: PlayerResponse.StreamingData.Format,
@@ -43,24 +42,16 @@ object PlaybackStreamUrlDecipher {
         authState: PlaybackAuthState,
     ): String? {
         Timber.tag(logTag).i("Finding stream URL for format: ${format.mimeType}, videoId: $videoId")
-        var url =
-            NewPipeUtils
-                .getStreamUrl(format, videoId, client, authState)
-                .onSuccess { Timber.tag(logTag).i("Stream URL obtained successfully") }
-                .onFailure {
-                    if (it.isJavaScriptPlayerExtractorFailure()) {
-                        Timber.tag(logTag).w(it, "Skipping stream candidate because YouTube JavaScript decipher failed")
-                    } else {
-                        Timber.tag(logTag).e(it, "Failed to get stream URL")
-                        reportException(it)
-                    }
-                }.getOrNull() ?: return null
-
-        // Patch cver in the URL to match the client we actually used
-        if (client != null) {
-            url = StreamClientUtils.patchClientVersion(url, client.clientVersion)
-        }
-
-        return url
+        return NewPipeUtils
+            .getStreamUrl(format, videoId, client, authState)
+            .onSuccess { Timber.tag(logTag).i("Stream URL obtained successfully") }
+            .onFailure {
+                if (it.isJavaScriptPlayerExtractorFailure()) {
+                    Timber.tag(logTag).w(it, "Skipping stream candidate because YouTube JavaScript decipher failed")
+                } else {
+                    Timber.tag(logTag).e(it, "Failed to get stream URL")
+                    reportException(it)
+                }
+            }.getOrNull()
     }
 }

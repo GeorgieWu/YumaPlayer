@@ -17,6 +17,7 @@ import timber.log.Timber
 data class PinnedStreamFormat(
     val itag: Int,
     val contentLength: Long,
+    val resumePosition: Long = 0L,
 )
 
 object PlaybackFormatSelector {
@@ -135,7 +136,15 @@ object PlaybackFormatSelector {
             candidates.firstOrNull { candidate ->
                 candidate.itag == pinnedFormat.itag &&
                     (pinnedFormat.contentLength <= 0L || candidate.contentLength == null || candidate.contentLength == pinnedFormat.contentLength)
-            } ?: return candidates
+            }
+        // A byte offset in an existing partial stream has no meaning in another encoding.
+        if (pinnedFormat.resumePosition > 0L) {
+            return listOfNotNull(match?.takeIf {
+                val length = it.contentLength ?: pinnedFormat.contentLength
+                length <= 0L || pinnedFormat.resumePosition < length
+            })
+        }
+        if (match == null) return candidates
         Timber.tag(logTag).i("Keeping cached stream format itag=${match.itag}")
         return listOf(match) + candidates.filterNot { it === match }
     }

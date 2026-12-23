@@ -66,7 +66,7 @@ object PlaybackErrorMapper {
         return false
     }
 
-    fun isInvalidPlaybackLoginContextFailure(error: Throwable): Boolean {
+    internal fun isPlayerArgumentFailure(error: Throwable): Boolean {
         val clientError = error as? ClientRequestException ?: return false
         if (clientError.response.status != HttpStatusCode.BadRequest) return false
 
@@ -76,6 +76,16 @@ object PlaybackErrorMapper {
 
         return message.contains("INVALID_ARGUMENT", ignoreCase = true) ||
             message.contains("invalid argument", ignoreCase = true)
+    }
+
+    fun isInvalidPlaybackLoginContextFailure(error: Throwable): Boolean {
+        if (!isPlayerArgumentFailure(error)) return false
+        // A generic 400 is scoped to this request. Only a channel-specific error
+        // can justify refreshing the user's playback identity.
+        val detail = error.message.orEmpty().substringAfter("Text:", "")
+        return detail.contains("onBehalfOfUser", ignoreCase = true) ||
+            detail.contains("on_behalf_of_user", ignoreCase = true) ||
+            detail.contains("dataSyncId", ignoreCase = true)
     }
 
     fun isBotDetectionError(reason: String): Boolean {

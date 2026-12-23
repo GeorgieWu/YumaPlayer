@@ -117,13 +117,11 @@ class YouTubeStreamUrlCacheTest {
     @Test
     fun testClearPlaybackAuthCachesWipesAll() {
         StreamUrlCache.putCachedStreamUrl(mediaId, streamUrl, itag, 300, authFingerprint)
-        StreamUrlCache.cachePoToken("session1", "player1", "session1")
         StreamUrlCache.markStreamClientFailed(mediaId, "ANDROID_VR", 403, authFingerprint)
 
         StreamUrlCache.clearPlaybackAuthCaches()
 
         assertNull(StreamUrlCache.getCachedStreamUrl(mediaId))
-        assertNull(StreamUrlCache.getCachedPoToken("session1"))
         assertEquals(false, StreamUrlCache.isStreamClientTemporarilyBlocked(mediaId, "ANDROID_VR", authFingerprint))
     }
 

@@ -39,6 +39,7 @@ internal object PlaybackCandidateUrlResolver {
         canUseLoggedInPlayback: Boolean,
         expectedDurationMs: Long?,
         authState: PlaybackAuthState,
+        sessionFingerprint: String,
         fetchAttemptId: Long,
         clientAttemptStartNanos: Long,
         tryIndex: Int,
@@ -73,7 +74,7 @@ internal object PlaybackCandidateUrlResolver {
             if (canUseLoggedInPlayback && expectedDurationMs != null && PlaybackFormatSelector.isLikelyPreview(candidate, expectedDurationMs)) continue
             if (PlaybackFormatSelector.shouldSkipCipheredWebCandidate(client, candidate, authState)) continue
 
-            val cached = StreamUrlCache.getValidCachedStreamUrl(videoId, authState.fingerprint)
+            val cached = StreamUrlCache.getValidCachedStreamUrl(videoId, sessionFingerprint)
             val candidateUrl =
                 if (cached != null && cached.itag == candidate.itag) {
                     cached.url
