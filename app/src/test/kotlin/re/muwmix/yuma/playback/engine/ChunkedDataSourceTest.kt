@@ -57,6 +57,7 @@ class ChunkedDataSourceTest {
             every { getQueryParameter("clen") } returns "4000000"
             every { getQueryParameter("c") } returns "WEB_REMIX"
         }
+        every { uri.toString() } returns "https://example.googlevideo.com/media?secret=private"
         val spec = DataSpec.Builder().setUri(uri).setPosition(1250000L).build()
         val source = ChunkedDataSource(upstream, 4L)
         lateinit var rejected: HttpDataSource.InvalidResponseCodeException
@@ -84,7 +85,12 @@ class ChunkedDataSourceTest {
             assertEquals(1250004L, rejected.dataSpec.position)
             source.close()
             verify(exactly = 2) { upstream.close() }
-            verify { Log.w("YumaStream", match<String> { "positionBytes=1250004" in it }) }
+            verify {
+                Log.w("YumaStream", match<String> {
+                    "source=playback" in it && "positionBytes=1250004" in it && "length=4" in it &&
+                        "private" !in it && "https://" !in it
+                })
+            }
         } finally {
             unmockkStatic(Log::class)
             unmockkObject(PlaybackTiming)

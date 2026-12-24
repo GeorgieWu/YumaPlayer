@@ -13,6 +13,7 @@ import androidx.media3.datasource.DataSource
 import androidx.media3.datasource.DataSpec
 import androidx.media3.datasource.HttpDataSource
 import androidx.media3.datasource.TransferListener
+import timber.log.Timber
 import java.io.EOFException
 
 internal const val STREAM_CHUNK_BYTES: Long = 1024 * 1024L
@@ -22,6 +23,7 @@ private const val SMALL_STREAM_CHUNK_BYTES: Long = 512 * 1024L
 class ChunkedDataSource(
     private val upstream: DataSource,
     private val chunkBytes: Long = STREAM_CHUNK_BYTES,
+    private val isDownload: Boolean = false,
 ) : DataSource {
 
     private var baseSpec: DataSpec? = null
@@ -96,7 +98,12 @@ class ChunkedDataSource(
 
     private fun openUpstream(spec: DataSpec): Long {
         try {
-            return upstream.open(spec).also { chunkOpen = true }
+            val opened = upstream.open(spec)
+            chunkOpen = true
+            if (re.muwmix.yuma.BuildConfig.DEBUG && upstream is HttpDataSource) {
+                Timber.tag("YumaStream").d("%s openedBytes=%d", describeRequest(spec, upstream.responseCode), opened)
+            }
+            return opened
         } catch (failure: Exception) {
             // Media3 requires close even if open failed, including on a later chunk.
             try {
@@ -105,15 +112,17 @@ class ChunkedDataSource(
                 failure.addSuppressed(closeFailure)
             }
             if (failure is HttpDataSource.InvalidResponseCodeException) {
-                val client = spec.uri.getQueryParameter("c")?.takeIf { it.matches(CLIENT_NAME) } ?: "unknown"
-                android.util.Log.w(
-                    "YumaStream",
-                    "HTTP ${failure.responseCode} client=$client positionBytes=${spec.position} " +
-                        "length=${spec.length} initialPosition=${baseSpec?.position}",
-                )
+                android.util.Log.w("YumaStream", describeRequest(spec, failure.responseCode))
             }
             throw failure
         }
+    }
+
+    private fun describeRequest(spec: DataSpec, status: Int): String {
+        val source = if (isDownload) "download" else "playback"
+        val client = spec.uri.getQueryParameter("c")?.takeIf { it.matches(CLIENT_NAME) } ?: "unknown"
+        return "HTTP $status source=$source client=$client positionBytes=${spec.position} " +
+            "length=${spec.length} initialPosition=${baseSpec?.position}"
     }
 
     private fun resolveChunkBytes(uri: Uri): Long {
@@ -198,8 +207,9 @@ class ChunkedDataSource(
     class Factory(
         private val upstream: DataSource.Factory,
         private val chunkBytes: Long = STREAM_CHUNK_BYTES,
+        private val isDownload: Boolean = false,
     ) : DataSource.Factory {
         override fun createDataSource(): DataSource =
-            ChunkedDataSource(upstream.createDataSource(), chunkBytes)
+            ChunkedDataSource(upstream.createDataSource(), chunkBytes, isDownload)
     }
 }

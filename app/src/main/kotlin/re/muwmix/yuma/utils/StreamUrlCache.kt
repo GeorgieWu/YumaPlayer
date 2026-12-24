@@ -95,7 +95,7 @@ object StreamUrlCache {
         }
         val fpMatch = entry.authFingerprint == authFingerprint
         val timeOk = entry.expiresAtMs > nowMs + minimumRemainingMs
-        Timber.tag("StreamUrlCache").d("GET_VALID [$mediaId] -> entryExists=true, fpMatch=$fpMatch (entry='${entry.authFingerprint}', query='$authFingerprint'), timeOk=$timeOk (exp=${entry.expiresAtMs}, need>${nowMs + minimumRemainingMs})")
+        Timber.tag(logTag).d("GET_VALID [%s] sessionMatch=%b remainingMs=%d", mediaId, fpMatch, entry.expiresAtMs - nowMs)
         return entry.takeIf { fpMatch && timeOk }
     }
 
@@ -121,7 +121,7 @@ object StreamUrlCache {
             } else {
                 cappedExpiryMs
             }
-            Timber.tag("StreamUrlCache").d("PUT [$mediaId]: itag=$itag, fp='$authFingerprint', exp=$safeExpiresAtMs")
+            Timber.tag(logTag).d("PUT [%s] itag=%d expiryMs=%d", mediaId, itag, safeExpiresAtMs)
             CachedStreamUrl(
                 url = url,
                 itag = itag,

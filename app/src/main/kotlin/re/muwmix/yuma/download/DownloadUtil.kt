@@ -338,6 +338,7 @@ class DownloadUtil
                         ChunkedDataSource.Factory(
                             upstream = OkHttpDataSource.Factory(mediaOkHttpClient),
                             chunkBytes = STREAM_CHUNK_BYTES,
+                            isDownload = true,
                         ),
                     ).setCacheWriteDataSinkFactory(null),
             ) { dataSpec ->

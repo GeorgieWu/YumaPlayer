@@ -22,6 +22,7 @@ import androidx.media3.common.C
 import androidx.media3.common.MediaItem
 import androidx.media3.common.Player.REPEAT_MODE_ONE
 import androidx.media3.datasource.DataSpec
+import androidx.media3.datasource.HttpDataSource
 import androidx.media3.datasource.cache.*
 import androidx.media3.datasource.okhttp.OkHttpDataSource
 import kotlinx.coroutines.*
@@ -128,6 +129,8 @@ internal class StreamPrefetcher(
         return mediaId
     }
 
+    private enum class Target { CURRENT, NEXT }
+
     private data class NetworkPrefetchState(
         val connectivityManager: ConnectivityManager,
         val network: Network,
@@ -172,10 +175,10 @@ internal class StreamPrefetcher(
 
         if (currentTarget != null) {
             pendingNextTarget = nextTarget
-            startPrefetch(currentTarget.first, currentTarget.second, netState)
+            startPrefetch(currentTarget.first, currentTarget.second, netState, Target.CURRENT)
         } else if (nextTarget != null) {
             pendingNextTarget = null
-            startPrefetch(nextTarget.first, nextTarget.second, netState)
+            startPrefetch(nextTarget.first, nextTarget.second, netState, Target.NEXT)
         }
     }
 
@@ -188,13 +191,14 @@ internal class StreamPrefetcher(
         val netState = resolveNetworkPrefetchState() ?: return
         if (delegate.isSourceFullyCached(mediaId, netState.effectiveSource)) return
         pendingNextTarget = null
-        startPrefetch(mediaId, nextMediaItem, netState)
+        startPrefetch(mediaId, nextMediaItem, netState, Target.NEXT)
     }
 
     private fun startPrefetch(
         initialMediaId: String,
         initialMediaItem: MediaItem,
         initialNetState: NetworkPrefetchState,
+        initialTarget: Target,
     ) {
         if (activePrefetchMediaId == initialMediaId && prefetchJob?.isActive == true) return
         val preservedNext = pendingNextTarget
@@ -212,6 +216,7 @@ internal class StreamPrefetcher(
             quality == delegate.audioQuality && streamClient == delegate.preferredStreamClient
 
         prefetchJob = scope.launch {
+            var target = initialTarget
             var currentId = initialMediaId
             var currentItem = initialMediaItem
             var netState = initialNetState
@@ -228,7 +233,17 @@ internal class StreamPrefetcher(
                     }
                 } catch (e: CancellationException) {
                     throw e
-                } catch (_: Throwable) {
+                } catch (e: Exception) {
+                    currentCoroutineContext().ensureActive()
+                    if (e is HttpDataSource.InvalidResponseCodeException) {
+                        android.util.Log.w(
+                            "YumaStream",
+                            "HTTP ${e.responseCode} source=prefetch_$target " +
+                                "positionBytes=${e.dataSpec.position} length=${e.dataSpec.length}",
+                        )
+                    } else {
+                        Timber.tag(TAG).w("Prefetch %s failed (%s)", target, e.javaClass.simpleName)
+                    }
                 } finally {
                     if (re.muwmix.yuma.BuildConfig.DEBUG) {
                         PlaybackTiming.markPrefetchEnd(currentId)
@@ -249,6 +264,7 @@ internal class StreamPrefetcher(
                     if (delegate.isSourceFullyCached(followUp.first, state.effectiveSource)) return@withContext null
                     state
                 } ?: break
+                target = Target.NEXT
                 currentId = followUp.first
                 currentItem = followUp.second
                 netState = followUpNetState

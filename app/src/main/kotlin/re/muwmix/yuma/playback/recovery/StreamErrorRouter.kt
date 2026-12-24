@@ -297,6 +297,15 @@ class StreamErrorRouter(
                     } == true
                 )
 
+        val matched = cachedFailedUrl ?: cachedExtractorFailedUrl
+        Timber.tag(TAG).i(
+            "HTTP %d source=playback offset=%d cacheMatch=%b remainingMs=%s stale=%b",
+            responseException.responseCode,
+            responseException.dataSpec.position,
+            matched != null,
+            matched?.let { it.expiresAtMs - System.currentTimeMillis() },
+            staleUrl,
+        )
         cacheOps.invalidatePlaybackUrlCache(mediaId)
         cacheOps.invalidateLosslessUrlCache(mediaId)
         cacheOps.removeExtractorPlaybackUrl(mediaId)
