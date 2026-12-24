@@ -34,6 +34,17 @@ class YouTubeStreamUrlCacheTest {
     }
 
     @Test
+    fun rejectedUrlOnlyRemovesTheSameAddressInTheSameSession() {
+        val url = "https://yt.example/active"
+        StreamUrlCache.putCachedStreamUrl(mediaId, url, itag, 300, authFingerprint)
+        assertNull(StreamUrlCache.removeFailedUrl(mediaId, url, "previous-session"))
+        assertNull(StreamUrlCache.removeFailedUrl(mediaId, "https://yt.example/old", authFingerprint))
+        assertEquals(url, StreamUrlCache.getValidCachedStreamUrl(mediaId, authFingerprint)?.url)
+        assertEquals(url, StreamUrlCache.removeFailedUrl(mediaId, url, authFingerprint)?.url)
+        assertNull(StreamUrlCache.getValidCachedStreamUrl(mediaId, authFingerprint))
+    }
+
+    @Test
     fun testSharedCacheHitAfterPrefetch() {
         StreamUrlCache.putCachedStreamUrl(
             mediaId = mediaId,

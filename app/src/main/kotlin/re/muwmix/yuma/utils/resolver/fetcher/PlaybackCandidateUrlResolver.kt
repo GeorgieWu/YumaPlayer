@@ -76,7 +76,7 @@ internal object PlaybackCandidateUrlResolver {
 
             val cached = StreamUrlCache.getValidCachedStreamUrl(videoId, sessionFingerprint)
             val candidateUrl =
-                if (cached != null && cached.itag == candidate.itag) {
+                if (cached != null && cached.matchesFormat(candidate.itag, candidate.contentLength, pinnedFormat?.resumePosition ?: 0L)) {
                     cached.url
                 } else {
                     PlaybackStreamUrlDecipher.findUrlOrNull(candidate, videoId, client, authState)

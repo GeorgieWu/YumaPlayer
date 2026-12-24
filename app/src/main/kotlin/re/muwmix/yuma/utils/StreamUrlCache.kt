@@ -24,7 +24,16 @@ object StreamUrlCache {
         val itag: Int,
         val expiresAtMs: Long,
         val authFingerprint: String,
+        val contentLength: Long? = null,
     ) {
+        fun matchesFormat(expectedItag: Int, expectedLength: Long?, position: Long = 0): Boolean {
+            if (itag != expectedItag) return false
+            val knownLength = expectedLength?.takeIf { it > 0 }
+            if (contentLength != null && knownLength != null && contentLength != knownLength) return false
+            val length = contentLength ?: knownLength
+            return length == null || position < length
+        }
+
         fun isValidFor(
             authFingerprint: String,
             nowMs: Long = System.currentTimeMillis(),
@@ -105,6 +114,7 @@ object StreamUrlCache {
         itag: Int,
         expiresInSeconds: Int,
         authFingerprint: String,
+        contentLength: Long? = null,
     ) {
         val calculatedExpiryMs = System.currentTimeMillis() + (expiresInSeconds * 1000L)
         val urlExpiryMs = extractExpireTimestampMsFromUrl(url)
@@ -124,6 +134,7 @@ object StreamUrlCache {
             Timber.tag(logTag).d("PUT [%s] itag=%d expiryMs=%d", mediaId, itag, safeExpiresAtMs)
             CachedStreamUrl(
                 url = url,
+                contentLength = contentLength?.takeIf { it > 0 },
                 itag = itag,
                 expiresAtMs = safeExpiresAtMs,
                 authFingerprint = authFingerprint,
@@ -139,6 +150,13 @@ object StreamUrlCache {
 
     fun clearStreamUrls() {
         streamUrlCache.clear()
+    }
+
+    // The pending HTTP request can finish after a newer address has already been published.
+    internal fun removeFailedUrl(videoId: String, failedUrl: String, fingerprint: String): CachedStreamUrl? {
+        val entry = streamUrlCache[videoId] ?: return null
+        if (entry.url != failedUrl || entry.authFingerprint != fingerprint) return null
+        return entry.takeIf { streamUrlCache.remove(videoId, entry) }
     }
 
     fun invalidateCachedStreamUrls(videoId: String) {

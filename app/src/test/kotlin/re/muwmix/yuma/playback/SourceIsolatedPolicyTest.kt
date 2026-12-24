@@ -431,6 +431,17 @@ class SourceIsolatedPolicyTest {
         assertEquals("https://yt.example/stream.webm", hit?.uri?.toString())
         assertEquals(ytStreamCacheKey(mediaId), hit?.key)
         assertEquals(PlaybackConstants.CHUNK_LENGTH, hit?.length)
+
+        val resume = baseSpec.buildUpon().setPosition(1_048_576L).build()
+        fun resolve(format: FormatEntity) = service.resolveFromMemoryUrlPolicy(
+            resume, mediaId, "auth_fp", PlaybackSource.YT_MUSIC, null, format,
+        )
+        assertNull(resolve(staleFormat))
+        StreamUrlCache.putCachedStreamUrl(
+            mediaId, "https://yt.example/stream.mp4", 140, 300, "auth_fp", contentLength = 4_000_000L,
+        )
+        assertNull(resolve(staleFormat))
+        assertEquals(1_048_576L, resolve(staleFormat.copy(contentLength = 4_000_000L))?.position)
     }
 
     @Test

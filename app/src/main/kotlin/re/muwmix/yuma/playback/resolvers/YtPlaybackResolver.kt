@@ -34,7 +34,7 @@ internal fun MusicService.resolveYtPlaybackResponse(
                     connectivityManager = connectivityManager,
                     preferredStreamClient = configCollector.preferredStreamClient,
                     networkMetered = isMeteredConnection,
-                    pinnedFormat = if (preferMp4) null else pinnedStreamFormat(mediaId)?.copy(resumePosition = position),
+                    pinnedFormat = if (preferMp4) null else pinnedStreamFormat(mediaId, position),
                     preferMp4 = preferMp4,
                 )
             }.recoverCatching { youtubeFailure ->

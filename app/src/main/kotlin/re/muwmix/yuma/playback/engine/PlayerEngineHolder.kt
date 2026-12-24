@@ -177,13 +177,19 @@ class PlayerEngineHolder(private val network: () -> Long? = { null }) {
         YouTubeStreamUrlCache.invalidateCachedStreamUrls(mediaId)
     }
 
-    fun invalidateLosslessUrlCache(mediaId: String) {
-        losslessUrlCache.remove(mediaId)
-        losslessUrlCache.remove("${mediaId}_${PlaybackSource.YT_MUSIC.name}")
-        losslessUrlCache.remove(flacCacheKey(mediaId))
-        losslessUrlCache.remove(ytStreamCacheKey(mediaId))
-        losslessUrlCache.remove(flacStreamCacheKey(mediaId))
-        losslessUrlCache.remove("${mediaId}_${PlaybackSource.FLAC.name}")
+    fun invalidateLosslessUrlCache(mediaId: String, failedUrl: String? = null) {
+        for (key in playerCacheEvictionKeys(mediaId) + listOf(
+            "${mediaId}_${PlaybackSource.YT_MUSIC.name}",
+            "${mediaId}_${PlaybackSource.FLAC.name}",
+        )) {
+            if (failedUrl == null) losslessUrlCache.remove(key) else losslessUrlCache.removeIfUrlMatches(key, failedUrl)
+        }
+    }
+
+    fun removeFailedAlternativeUrl(mediaId: String, failedUrl: String) {
+        val entry = extractorPlaybackUrlCache[mediaId]
+        if (entry?.url == failedUrl) extractorPlaybackUrlCache.remove(mediaId, entry)
+        invalidateLosslessUrlCache(mediaId, failedUrl)
     }
 
     val streamingExtractionManager by lazy {

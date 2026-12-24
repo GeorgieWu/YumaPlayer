@@ -36,6 +36,7 @@ import re.muwmix.yuma.innertube.YouTube
 import re.muwmix.yuma.models.MediaMetadata
 import re.muwmix.yuma.moriextractor.StreamingExtractionManager
 import re.muwmix.yuma.playback.crossfade.isFullyCached
+import re.muwmix.yuma.playback.recovery.PlaybackErrorClassifiers
 import re.muwmix.yuma.playback.resolvers.LosslessStreamResolver
 import re.muwmix.yuma.playback.resolvers.StreamUrlCache
 import re.muwmix.yuma.playback.resolvers.effectiveSource
@@ -288,6 +289,7 @@ internal class StreamPrefetcher(
         val cacheKey = "${mediaId}_${effectiveSource.name}"
 
         if (!currentCoroutineContext().isActive || !isCurrent()) return
+        var youtubeSession: String? = null
         var downloadUrl: String? = null; var targetCacheKey = streamCacheKey(mediaId, effectiveSource); var downloadClient = dataSourceFactories.mediaOkHttpClient
         val requestHeaders = mutableMapOf<String, String>()
 
@@ -363,18 +365,24 @@ internal class StreamPrefetcher(
                 val storedFormat = if (cached != null) {
                     delegate.database.getFormatById("${mediaId}_${PlaybackSource.YT_MUSIC.name}")
                 } else null
-                if (cached != null && storedFormat != null && storedFormat.itag == cached.itag) {
+                val pinned = delegate.pinnedStreamFormat(mediaId)
+                if (cached != null && storedFormat != null && cached.matchesFormat(storedFormat.itag, storedFormat.contentLength)) {
+                    youtubeSession = authFingerprint
                     downloadUrl = cached.url
                     targetCacheKey = ytStreamCacheKey(mediaId)
                 } else {
                     val res = delegate.context.withPlaybackAuthRepair {
-                        YTPlayerUtils.playerResponseForPlayback(mediaId, null, if (bypassFlac) AudioQuality.LOW else quality, cm, streamClient, isMetered, delegate.pinnedStreamFormat(mediaId))
+                        YTPlayerUtils.playerResponseForPlayback(mediaId, null, if (bypassFlac) AudioQuality.LOW else quality, cm, streamClient, isMetered, pinned)
                     }.getOrNull()
                     if (res != null) {
                         if (!currentCoroutineContext().isActive || !isCurrent()) return
                         res.playbackTracking?.remotePlaybackTrackingUrl()?.let { cacheSpec.remotePlaybackTrackingUrlCache[mediaId] = it }
                         val format = res.format
                         val len = format.contentLength ?: 0L
+                        if (pinned != null && (pinned.itag != format.itag ||
+                                (pinned.contentLength > 0 && len > 0 && pinned.contentLength != len))
+                        ) return
+                        youtubeSession = res.authFingerprint
                         val codecs = format.mimeType.substringAfter("codecs=", "").removeSurrounding("\"").substringBefore("\"")
                         if (len > 0L) {
                             cacheSpec.contentLengthCache[ytStreamCacheKey(mediaId)] = len
@@ -389,6 +397,7 @@ internal class StreamPrefetcher(
                             itag = format.itag,
                             expiresInSeconds = res.streamExpiresInSeconds,
                             authFingerprint = res.authFingerprint,
+                            contentLength = format.contentLength,
                         )
                         downloadUrl = res.streamUrl
                         targetCacheKey = ytStreamCacheKey(mediaId)
@@ -416,7 +425,16 @@ internal class StreamPrefetcher(
         Timber.tag(TAG).d("Prefetch start: mediaId=$mediaId, key=$targetCacheKey")
         try {
             if (!currentCoroutineContext().isActive || !isCurrent()) return
-            writer.cache()
+            try {
+                writer.cache()
+            } catch (error: java.io.IOException) {
+                currentCoroutineContext().ensureActive()
+                val failure = PlaybackErrorClassifiers.findRetryableStreamFailure(error)
+                if (youtubeSession != null && failure != null) {
+                    YouTubeStreamUrlCache.removeFailedUrl(mediaId, failure.dataSpec.uri.toString(), youtubeSession)
+                }
+                throw error
+            }
             if (currentCoroutineContext().isActive && isCurrent()) {
                 Timber.tag(TAG).d("Prefetch finish: mediaId=$mediaId, key=$targetCacheKey")
                 if (delegate.isTrackFullyCached(mediaId)) delegate.kickOffTrackAnalysis(mediaId, mediaItem)

@@ -65,6 +65,7 @@ class SourceIsolatedRecoveryTest {
 
     @After
     fun teardown() {
+        StreamUrlCache.clearPlaybackAuthCaches()
         unmockkAll()
     }
 
@@ -172,41 +173,59 @@ class SourceIsolatedRecoveryTest {
     }
 
     @Test
-    fun forbiddenStreamChecksCachedExpiryAndAccountBeforeBlockingClient() {
+    fun onlyMatchingFreshAddressesAffectClientHealth() {
         val url = "https://yt.example/stream?c=WEB_CREATOR"
         val client = StreamClientUtils.resolveRequestProfile(url).clientKey
         val fingerprint = YouTube.currentPlaybackAuthState().fingerprint
-        val dataSpec = DataSpec.Builder().setUri(Uri.parse(url)).setPosition(123456L).build()
-        val forbidden = HttpDataSource.InvalidResponseCodeException(
-            403, "Forbidden", null, emptyMap(), dataSpec, byteArrayOf(),
-        )
-        val error = object : PlaybackException(
-            "Source error", forbidden, PlaybackException.ERROR_CODE_IO_BAD_HTTP_STATUS, mockk(relaxed = true), 0L,
-        ) {}
-        val fresh = AuthScopedCacheValue(url, Long.MAX_VALUE, fingerprint)
-        val cases = listOf(fresh.copy(expiresAtMs = 0), fresh.copy(authFingerprint = "previous-account"), fresh)
-        for ((index, entry) in cases.withIndex()) {
-            val id = "forbiddenTrack$index"
-            val item = MediaItem.Builder().setMediaId(id).build()
+        val cases = listOf("expired", "replaced", "absent", "fresh")
+        for (kind in cases) {
+            val id = "forbiddenTrack-$kind"
+            val queueId = "spotify:$id"
+            val spec = DataSpec.Builder().setUri(Uri.parse(url)).setKey(ytStreamCacheKey(id)).setPosition(123456L).build()
+            val forbidden = HttpDataSource.InvalidResponseCodeException(
+                403, "Forbidden", null, emptyMap(), spec, byteArrayOf(),
+            )
+            val error = object : PlaybackException(
+                "Source error", forbidden, PlaybackException.ERROR_CODE_IO_BAD_HTTP_STATUS, mockk(relaxed = true), 0L,
+            ) {}
+            val item = MediaItem.Builder().setMediaId(queueId).build()
             val player = mockk<PlaybackRecoveryEngine.PlayerActions>(relaxed = true) {
                 every { currentMediaItem } returns item
-                every { registerRetryAttempt(id) } returns true
+                every { registerRetryAttempt(queueId) } returns true
             }
-            var cached: AuthScopedCacheValue? = entry
-            val cache = mockk<PlaybackRecoveryEngine.CacheOps>(relaxed = true) {
-                every { getCachedFailedPlaybackUrl(id, url) } answers { cached }
-                every { getCachedExtractorFailedPlaybackUrl(id, url) } returns null
-                every { invalidatePlaybackUrlCache(id) } answers { cached = null }
+            val cache = mockk<PlaybackRecoveryEngine.CacheOps>(relaxed = true)
+            val replacement = "https://yt.example/new?c=WEB_CREATOR"
+            if (kind != "absent") {
+                StreamUrlCache.putCachedStreamUrl(id, url, 140, if (kind == "expired") 0 else 600, fingerprint)
             }
+            if (kind == "replaced") StreamUrlCache.putCachedStreamUrl(id, replacement, 140, 600, fingerprint)
             val router = StreamErrorRouter(
                 CoroutineScope(Dispatchers.Unconfined), player, cache, { true },
                 mockk(relaxed = true), mockk(relaxed = true),
             )
             assertEquals(RecoveryDecision.Retry, router.onPlayerError(error))
-            assertNull(cached)
-            assertEquals(entry == fresh, StreamUrlCache.isStreamClientTemporarilyBlocked(id, client, fingerprint))
-            verify(exactly = 1) { cache.invalidatePlaybackUrlCache(id) }
+            assertEquals(if (kind == "replaced") replacement else null, StreamUrlCache.getCachedStreamUrl(id)?.url)
+            assertEquals(kind == "fresh", StreamUrlCache.isStreamClientTemporarilyBlocked(id, client, fingerprint))
+            assertEquals(false, StreamUrlCache.isStreamClientTemporarilyBlocked(queueId, client, fingerprint))
+            verify(exactly = 1) { player.registerRetryAttempt(queueId) }
         }
+    }
+
+    @Test
+    fun lateErrorsDoNotDropUnrelatedAlternativeSources() {
+        val extractor = AuthScopedCacheValue("https://example/extractor", Long.MAX_VALUE, "account")
+        val flac = StreamUrl("https://example/flac", Long.MAX_VALUE, origin = "test")
+        val key = flacStreamCacheKey(mediaId)
+        engineHolder.extractorPlaybackUrlCache[mediaId] = extractor
+        engineHolder.losslessUrlCache.put(key, flac)
+        engineHolder.removeFailedAlternativeUrl(mediaId, "https://example/old")
+        assertEquals(extractor, engineHolder.extractorPlaybackUrlCache[mediaId])
+        assertEquals(flac, engineHolder.losslessUrlCache.get(key))
+        engineHolder.removeFailedAlternativeUrl(mediaId, extractor.url)
+        assertNull(engineHolder.extractorPlaybackUrlCache[mediaId])
+        assertEquals(flac, engineHolder.losslessUrlCache.get(key))
+        engineHolder.removeFailedAlternativeUrl(mediaId, flac.url)
+        assertNull(engineHolder.losslessUrlCache.get(key))
     }
 
     @Test
@@ -245,9 +264,10 @@ class SourceIsolatedRecoveryTest {
         )
 
         assertTrue(retried)
-        verify { cacheOps.invalidatePlaybackUrlCache(mediaId) }
-        verify { cacheOps.invalidateLosslessUrlCache(mediaId) }
-        verify { cacheOps.removeExtractorPlaybackUrl(mediaId) }
+        verify { cacheOps.removeFailedAlternativeUrl(mediaId, "https://yt.example/stream") }
+        verify(exactly = 0) { cacheOps.invalidatePlaybackUrlCache(any()) }
+        verify(exactly = 0) { cacheOps.invalidateLosslessUrlCache(any()) }
+        verify(exactly = 0) { cacheOps.removeExtractorPlaybackUrl(any()) }
         verify(exactly = 0) { cacheOps.handleStreamFailureRecovery(any()) }
     }
 

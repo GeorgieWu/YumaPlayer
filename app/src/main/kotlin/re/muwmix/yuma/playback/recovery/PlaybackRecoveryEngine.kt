@@ -15,7 +15,6 @@ import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.flow.MutableStateFlow
 import re.muwmix.yuma.db.MusicDatabase
 import re.muwmix.yuma.playback.smart.TrackAnalyzer
-import re.muwmix.yuma.utils.AuthScopedCacheValue
 import re.muwmix.yuma.utils.YTPlayerUtils
 import java.util.concurrent.ConcurrentHashMap
 
@@ -55,8 +54,7 @@ class PlaybackRecoveryEngine(
         fun handleStreamFailureRecovery(mediaId: String)
         fun handleCacheCorruptionRecovery(mediaId: String) = handleStreamFailureRecovery(mediaId)
         fun removeExtractorPlaybackUrl(mediaId: String)
-        fun getCachedFailedPlaybackUrl(mediaId: String, failedUrl: String): AuthScopedCacheValue?
-        fun getCachedExtractorFailedPlaybackUrl(mediaId: String, failedUrl: String): AuthScopedCacheValue?
+        fun removeFailedAlternativeUrl(mediaId: String, failedUrl: String)
         fun getPlayerCacheDirectorySizeBytes(): Long
     }
 

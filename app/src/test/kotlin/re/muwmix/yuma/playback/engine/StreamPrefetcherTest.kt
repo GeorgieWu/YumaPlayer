@@ -5,18 +5,25 @@ import android.content.Context
 import android.net.ConnectivityManager
 import android.net.Network
 import android.net.NetworkCapabilities
+import android.net.Uri
+import android.util.Log
 import android.os.Process
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
 import androidx.media3.common.MediaItem
 import androidx.media3.common.Player
+import androidx.media3.datasource.DataSpec
+import androidx.media3.datasource.HttpDataSource
 import androidx.media3.datasource.cache.Cache
+import androidx.media3.datasource.cache.CacheWriter
 import io.mockk.Runs
 import io.mockk.coEvery
 import io.mockk.every
 import io.mockk.just
 import io.mockk.mockk
+import io.mockk.mockkConstructor
 import io.mockk.mockkObject
+import io.mockk.verify
 import io.mockk.mockkStatic
 import io.mockk.unmockkAll
 import kotlinx.coroutines.CoroutineScope
@@ -30,6 +37,7 @@ import okhttp3.OkHttpClient
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
+import org.junit.Assert.assertNull
 import org.junit.Before
 import org.junit.Test
 import re.muwmix.yuma.constants.AudioQuality
@@ -41,6 +49,7 @@ import re.muwmix.yuma.db.entities.Song
 import re.muwmix.yuma.innertube.YouTube
 import re.muwmix.yuma.models.MediaMetadata
 import re.muwmix.yuma.utils.AuthScopedCacheValue
+import re.muwmix.yuma.utils.StreamUrlCache as YouTubeStreamUrlCache
 import re.muwmix.yuma.moriextractor.StreamingExtractionManager
 import re.muwmix.yuma.playback.resolvers.LosslessStreamResolver
 import re.muwmix.yuma.playback.resolvers.StreamUrlCache
@@ -94,6 +103,7 @@ class StreamPrefetcherTest {
         mainScope.cancel()
         mainExecutor.shutdownNow()
         ioExecutor.shutdownNow()
+        YouTubeStreamUrlCache.clearPlaybackAuthCaches()
         unmockkAll()
     }
 
@@ -105,6 +115,61 @@ class StreamPrefetcherTest {
     @Test
     fun `network change during extraction discards the result and prevents follow-up`() {
         exercisePrefetch(changeNetwork = true)
+    }
+
+    @Test
+    fun rejectedPrefetchEvictsOnlyTheFailedAddressAndIdentifiesTheRequest() = runBlocking {
+        mockkStatic(Uri::class, Log::class)
+        every { Log.w(any(), any<String>()) } returns 0
+        val url = "https://media.example/test?private=value"
+        val uri = mockk<Uri>(relaxed = true)
+        every { uri.toString() } returns url
+        every { Uri.parse(url) } returns uri
+        val spec = DataSpec.Builder().setUri(uri).setPosition(1_048_576L).build()
+        val network = mockk<Network>()
+        val cm = mockk<ConnectivityManager>(relaxed = true)
+        every { cm.activeNetwork } returns network
+        val format = mockk<FormatEntity>(relaxed = true)
+        every { format.itag } returns 140
+        val delegate = mockk<StreamPrefetcher.Delegate>(relaxed = true) {
+            every { connectivityManager } returns cm
+            every { isPlaying } returns true
+            every { mediaItemCount } returns 2
+            every { nextMediaItemIndex } returns 1
+            every { getMediaItemAt(any()) } answers { MediaItem.Builder().setMediaId("track-${firstArg<Int>()}").build() }
+            every { preferredStreamClient } returns PlayerStreamClient.WEB_REMIX
+            every { currentPlaybackSource } returns PlaybackSource.YT_MUSIC
+            every { audioQuality } returns AudioQuality.AUTO
+            every { database.getFormatById(any()) } returns format
+            every { pinnedStreamFormat(any()) } returns null
+        }
+        val fp = "test-auth-fp"
+        val newer = "https://media.example/new"
+        for (id in listOf("track-0", "track-1")) {
+            YouTubeStreamUrlCache.putCachedStreamUrl(id, url, 140, 600, fp)
+        }
+        mockkConstructor(CacheWriter::class)
+        val attempts = AtomicInteger()
+        every { anyConstructed<CacheWriter>().cache() } answers {
+            if (attempts.incrementAndGet() == 2) {
+                YouTubeStreamUrlCache.putCachedStreamUrl("track-1", newer, 140, 600, fp)
+            }
+            throw HttpDataSource.InvalidResponseCodeException(403, "Forbidden", null, emptyMap(), spec, byteArrayOf())
+        }
+        val prefetcher = StreamPrefetcher(
+            PrefetchCacheSpec(mockk(relaxed = true), ConcurrentHashMap(), StreamUrlCache(),
+                ConcurrentHashMap(), ConcurrentHashMap(), ConcurrentHashMap()),
+            PrefetchDataSourceFactories(mockk(relaxed = true), mockk(relaxed = true)),
+            mainScope, delegate, ioExecutor.asCoroutineDispatcher(),
+        )
+        mainExecutor.submit { prefetcher.prefetchAround(0) }.get(5, TimeUnit.SECONDS)
+        withTimeout(10_000) { mainScope.coroutineContext.job.children.toList().forEach { it.join() } }
+        assertEquals(2, attempts.get())
+        assertNull(YouTubeStreamUrlCache.getValidCachedStreamUrl("track-0", fp))
+        assertEquals(newer, YouTubeStreamUrlCache.getValidCachedStreamUrl("track-1", fp)?.url)
+        for (role in listOf("CURRENT", "NEXT")) {
+            verify { Log.w("YumaStream", match<String> { "prefetch_$role" in it && "1048576" in it && "private" !in it }) }
+        }
     }
 
     private fun exercisePrefetch(changeNetwork: Boolean) = runBlocking {

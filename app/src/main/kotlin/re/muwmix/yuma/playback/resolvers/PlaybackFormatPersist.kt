@@ -120,15 +120,15 @@ internal suspend fun MusicDatabase.getFormatsForSources(
     return result
 }
 
-internal fun MusicService.pinnedStreamFormat(videoId: String): PinnedStreamFormat? {
+internal fun MusicService.pinnedStreamFormat(videoId: String, position: Long = 0L): PinnedStreamFormat? {
     val hasCachedBytes =
         listOf(ytStreamCacheKey(videoId), legacyDataKey(videoId, PlaybackSource.YT_MUSIC)).any { key ->
             downloadCache.getCachedSpans(key).isNotEmpty() || playerCache.getCachedSpans(key).isNotEmpty()
         }
-    if (!hasCachedBytes) return null
+    if (!hasCachedBytes && position == 0L) return null
     val format = database.getFormatById(formatIdForSource(videoId, PlaybackSource.YT_MUSIC)) ?: return null
     if (!format.matchesSource(PlaybackSource.YT_MUSIC)) return null
-    return PinnedStreamFormat(itag = format.itag, contentLength = format.contentLength)
+    return PinnedStreamFormat(itag = format.itag, contentLength = format.contentLength, resumePosition = position)
 }
 
 internal fun MusicService.persistPlaybackFormat(
@@ -200,6 +200,7 @@ internal fun MusicService.persistPlaybackFormat(
         itag = format.itag,
         expiresInSeconds = playbackData.streamExpiresInSeconds,
         authFingerprint = playbackData.authFingerprint,
+        contentLength = format.contentLength,
     )
     val targetDataKey = resolveTargetDataKey(mediaId, PlaybackSource.YT_MUSIC)
     val specWithKey = if (dataSpec.key != targetDataKey) dataSpec.buildUpon().setKey(targetDataKey).build() else dataSpec

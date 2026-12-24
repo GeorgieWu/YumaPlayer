@@ -15,7 +15,9 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import re.muwmix.yuma.R
 import re.muwmix.yuma.innertube.YouTube
+import re.muwmix.yuma.playback.engine.extractMediaIdFromCacheKey
 import re.muwmix.yuma.spotify.SpotifyPlaceholders
+import re.muwmix.yuma.utils.StreamUrlCache
 import re.muwmix.yuma.utils.StreamClientUtils
 import re.muwmix.yuma.utils.YTPlayerUtils
 import re.muwmix.yuma.utils.isLocalMediaId
@@ -267,37 +269,17 @@ class StreamErrorRouter(
         isFullyCachedMedia: Boolean,
         responseException: HttpDataSource.InvalidResponseCodeException,
     ): Boolean {
-        if (isFullyCachedMedia) {
-            cacheOps.invalidatePlaybackUrlCache(mediaId)
-            return false
-        }
-
-        val failedUrl = responseException.dataSpec.uri.toString()
-        val requestProfile = StreamClientUtils.resolveRequestProfile(failedUrl)
+        val spec = responseException.dataSpec
+        val streamId = spec.key?.let(::extractMediaIdFromCacheKey) ?: mediaId
+        val failedUrl = spec.uri.toString()
         val authFingerprint = YouTube.currentPlaybackAuthState().fingerprint
-        val extractorAuthFingerprint = EXTRACTOR_CACHE_FINGERPRINT_PREFIX + authFingerprint
-        val cachedFailedUrl = cacheOps.getCachedFailedPlaybackUrl(mediaId, failedUrl)
-        val cachedExtractorFailedUrl = cacheOps.getCachedExtractorFailedPlaybackUrl(mediaId, failedUrl)
-        val staleUrl =
-            YTPlayerUtils.isExpiredOrNearExpiredStreamUrl(failedUrl) ||
-                (
-                    cachedFailedUrl?.let {
-                        !it.isValidFor(
-                            authFingerprint = authFingerprint,
-                            minimumRemainingMs = YTPlayerUtils.STREAM_URL_EXPIRY_SAFETY_MS,
-                        )
-                    } == true
-                ) ||
-                (
-                    cachedExtractorFailedUrl?.let {
-                        !it.isValidFor(
-                            authFingerprint = extractorAuthFingerprint,
-                            minimumRemainingMs = 0L,
-                        )
-                    } == true
-                )
+        val matched = StreamUrlCache.removeFailedUrl(streamId, failedUrl, authFingerprint)
+        if (matched == null) cacheOps.removeFailedAlternativeUrl(streamId, failedUrl)
+        if (isFullyCachedMedia) return false
 
-        val matched = cachedFailedUrl ?: cachedExtractorFailedUrl
+        val requestProfile = StreamClientUtils.resolveRequestProfile(failedUrl)
+        val staleUrl = YTPlayerUtils.isExpiredOrNearExpiredStreamUrl(failedUrl) ||
+            matched?.isValidFor(authFingerprint) == false
         Timber.tag(TAG).i(
             "HTTP %d source=playback offset=%d cacheMatch=%b remainingMs=%s stale=%b",
             responseException.responseCode,
@@ -306,13 +288,12 @@ class StreamErrorRouter(
             matched?.let { it.expiresAtMs - System.currentTimeMillis() },
             staleUrl,
         )
-        cacheOps.invalidatePlaybackUrlCache(mediaId)
-        cacheOps.invalidateLosslessUrlCache(mediaId)
-        cacheOps.removeExtractorPlaybackUrl(mediaId)
-        if (!staleUrl && cachedExtractorFailedUrl == null && requestProfile.clientKey.isNotEmpty()) {
-            YTPlayerUtils.markStreamClientFailed(mediaId, requestProfile.clientKey, responseException.responseCode, authFingerprint)
+        // Only a failure of the current URL is evidence against its client.
+        if (matched != null && !staleUrl && requestProfile.clientKey.isNotEmpty()) {
+            YTPlayerUtils.markStreamClientFailed(streamId, requestProfile.clientKey, responseException.responseCode, authFingerprint)
         }
 
+        // The retry budget belongs to the queue item, even when it resolves to a different stream.
         if (!playerActions.registerRetryAttempt(mediaId)) {
             return false
         }
@@ -323,7 +304,7 @@ class StreamErrorRouter(
             responseException.responseCode,
             requestProfile.variantLabel,
             responseException.dataSpec.position,
-            cachedFailedUrl != null || cachedExtractorFailedUrl != null,
+            matched != null,
             staleUrl,
         )
         playerActions.prepare()
@@ -350,6 +331,5 @@ class StreamErrorRouter(
         const val UNMATCHED_RUN_GAP_NS = 10_000_000_000L
         const val MAX_CONSECUTIVE_ERR = 5
         const val LOGIN_RECOVERY_DEBOUNCE_MS = 10_000L
-        const val EXTRACTOR_CACHE_FINGERPRINT_PREFIX = "archivetune_extractor:"
     }
 }

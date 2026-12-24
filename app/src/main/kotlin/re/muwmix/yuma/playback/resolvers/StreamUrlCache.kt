@@ -18,7 +18,7 @@ class StreamUrlCache {
         if (entry.expiresAtMs > now + 60_000L) {
             return entry
         }
-        cache.remove(mediaId)
+        cache.remove(mediaId, entry)
         return null
     }
 
@@ -31,6 +31,11 @@ class StreamUrlCache {
             }
         }
         cache[mediaId] = url
+    }
+
+    fun removeIfUrlMatches(mediaId: String, url: String) {
+        val entry = cache[mediaId] ?: return
+        if (entry.url == url) cache.remove(mediaId, entry)
     }
 
     fun remove(mediaId: String) {

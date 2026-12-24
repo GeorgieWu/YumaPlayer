@@ -97,7 +97,7 @@ internal object VisionOsFastPathResolver {
 
                         val cached = StreamUrlCache.getValidCachedStreamUrl(videoId, authState.fingerprint)
                         val candidateUrl =
-                            if (cached != null && cached.itag == candidate.itag) {
+                            if (cached != null && cached.matchesFormat(candidate.itag, candidate.contentLength, pinnedFormat?.resumePosition ?: 0L)) {
                                 cached.url
                             } else {
                                 PlaybackStreamUrlDecipher.findUrlOrNull(candidate, videoId, VISIONOS, authState)

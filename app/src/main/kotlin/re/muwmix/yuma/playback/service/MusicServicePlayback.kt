@@ -64,8 +64,6 @@ import re.muwmix.yuma.playback.resolvers.shouldBypassFlac
 import re.muwmix.yuma.spotify.SpotifyPlaceholders
 import re.muwmix.yuma.storage.StorageFolderKind
 import re.muwmix.yuma.storage.StorageLocationRepository
-import re.muwmix.yuma.utils.AuthScopedCacheValue
-import re.muwmix.yuma.utils.StreamUrlCache
 import re.muwmix.yuma.utils.get
 import timber.log.Timber
 import java.io.IOException
@@ -371,11 +369,8 @@ internal fun MusicService.createPlaybackRecoveryEngine(): PlaybackRecoveryEngine
             override fun removeExtractorPlaybackUrl(mediaId: String) {
                 playerEngineHolder.extractorPlaybackUrlCache.remove(mediaId)
             }
-            override fun getCachedFailedPlaybackUrl(mediaId: String, failedUrl: String): AuthScopedCacheValue? {
-                return StreamUrlCache.getCachedStreamUrl(mediaId)?.takeIf { it.url == failedUrl }?.toAuthScopedCacheValue()
-            }
-            override fun getCachedExtractorFailedPlaybackUrl(mediaId: String, failedUrl: String): AuthScopedCacheValue? {
-                return playerEngineHolder.extractorPlaybackUrlCache[mediaId]?.takeIf { it.url == failedUrl }
+            override fun removeFailedAlternativeUrl(mediaId: String, failedUrl: String) {
+                playerEngineHolder.removeFailedAlternativeUrl(mediaId, failedUrl)
             }
             override fun getPlayerCacheDirectorySizeBytes(): Long {
                 val cacheDir = StorageLocationRepository.cacheDirectory(this@createPlaybackRecoveryEngine, StorageFolderKind.SONG_CACHE)

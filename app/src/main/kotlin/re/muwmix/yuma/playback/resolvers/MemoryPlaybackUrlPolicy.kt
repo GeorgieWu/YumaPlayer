@@ -191,12 +191,16 @@ internal fun MusicService.resolveFromMemoryUrlPolicy(
 
     if (cachedPlayback != null) {
         val dbFormat = storedFormat ?: database.getFormatById(formatIdForSource(mediaId, PlaybackSource.YT_MUSIC))
-        val effectiveFormat = if (dbFormat != null && dbFormat.itag == cachedPlayback.itag) {
-            dbFormat
-        } else {
-            null
+        val effectiveFormat = dbFormat?.takeIf {
+            cachedPlayback.matchesFormat(it.itag, it.contentLength, dataSpec.position)
         }
-        val resolvedLength = effectiveFormat?.contentLength?.takeIf { it > 0L } ?: knownContentLength
+        if (dataSpec.position > 0L &&
+            (effectiveFormat == null || !cachedPlayback.matchesFormat(effectiveFormat.itag, knownContentLength, dataSpec.position))
+        ) {
+            // Keep the cached address for a new playback, but never splice an unrelated file at a byte offset.
+            return null
+        }
+        val resolvedLength = effectiveFormat?.contentLength?.takeIf { it > 0L } ?: cachedPlayback.contentLength ?: knownContentLength
         return buildResolvedPlaybackDataSpec(
             dataSpec = dataSpec,
             mediaId = mediaId,
