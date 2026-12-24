@@ -1,6 +1,7 @@
 package re.muwmix.yuma.ui
 
 import android.app.Application
+import androidx.datastore.preferences.core.emptyPreferences
 import app.cash.turbine.test
 import io.mockk.coEvery
 import io.mockk.coVerify
@@ -12,6 +13,7 @@ import android.graphics.Color
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
@@ -23,6 +25,7 @@ import re.muwmix.yuma.lyrics.language.LyricsRomanizationPreferences
 import re.muwmix.yuma.playback.PlayerConnection
 import re.muwmix.yuma.playback.host.PlayerConnectionHolder
 import re.muwmix.yuma.data.repository.SettingsRepository
+import re.muwmix.yuma.utils.dataStore
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Before
@@ -46,6 +49,8 @@ class PlayerViewModelLyricsTest {
         every { Color.parseColor(any()) } returns 0
 
         val application = mockk<Application>(relaxed = true)
+        mockkStatic("re.muwmix.yuma.utils.DataStoreKt")
+        every { application.dataStore.data } returns flowOf(emptyPreferences())
         lyricsHelper = mockk(relaxed = true)
         database = mockk(relaxed = true)
         every { database.query(any()) } answers { firstArg<MusicDatabase.() -> Unit>().invoke(database) }
@@ -91,6 +96,7 @@ class PlayerViewModelLyricsTest {
     fun tearDown() {
         Dispatchers.resetMain()
         unmockkStatic(Color::class)
+        unmockkStatic("re.muwmix.yuma.utils.DataStoreKt")
     }
 
     @Test

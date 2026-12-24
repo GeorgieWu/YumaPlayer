@@ -336,6 +336,11 @@ internal class StreamPrefetcher(
                     }
                 }
             }
+            if (!resolvedFlac && effectiveSource == PlaybackSource.FLAC &&
+                delegate.dataStore.get(LosslessOnlyModeKey, false)
+            ) {
+                return
+            }
             if (!resolvedFlac) {
                 val authFingerprint = YouTube.currentPlaybackAuthState().fingerprint
                 val cached = YouTubeStreamUrlCache.getValidCachedStreamUrl(mediaId, authFingerprint)

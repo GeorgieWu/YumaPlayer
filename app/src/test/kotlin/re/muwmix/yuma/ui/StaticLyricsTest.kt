@@ -1,12 +1,14 @@
 package re.muwmix.yuma.ui
 
 import android.app.Application
+import androidx.datastore.preferences.core.emptyPreferences
 import io.mockk.coEvery
 import io.mockk.every
 import io.mockk.mockk
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
@@ -20,6 +22,7 @@ import re.muwmix.yuma.playback.PlayerConnection
 import re.muwmix.yuma.playback.host.PlayerConnectionHolder
 import re.muwmix.yuma.ui.state.PlayerUiState
 import re.muwmix.yuma.data.repository.SettingsRepository
+import re.muwmix.yuma.utils.dataStore
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Before
@@ -51,6 +54,8 @@ class StaticLyricsTest {
         
         Dispatchers.setMain(testDispatcher)
         application = mockk(relaxed = true)
+        mockkStatic("re.muwmix.yuma.utils.DataStoreKt")
+        every { application.dataStore.data } returns flowOf(emptyPreferences())
         connection = mockk(relaxed = true)
         settingsRepository = mockk(relaxed = true)
         lyricsHelper = mockk(relaxed = true)
@@ -93,6 +98,7 @@ class StaticLyricsTest {
     fun tearDown() {
         Dispatchers.resetMain()
         unmockkStatic(Color::class)
+        unmockkStatic("re.muwmix.yuma.utils.DataStoreKt")
     }
 
     private fun playTrack(id: String) {
