@@ -8,6 +8,7 @@ package re.muwmix.yuma.utils.resolver.fetcher
 
 import re.muwmix.yuma.constants.AudioQuality
 import re.muwmix.yuma.innertube.PlaybackAuthState
+import re.muwmix.yuma.innertube.YouTube
 import re.muwmix.yuma.innertube.models.YouTubeClient
 import re.muwmix.yuma.innertube.models.response.PlayerResponse
 import re.muwmix.yuma.utils.StreamClientUtils
@@ -74,13 +75,8 @@ internal object PlaybackCandidateUrlResolver {
             if (canUseLoggedInPlayback && expectedDurationMs != null && PlaybackFormatSelector.isLikelyPreview(candidate, expectedDurationMs)) continue
             if (PlaybackFormatSelector.shouldSkipCipheredWebCandidate(client, candidate, authState)) continue
 
-            val cached = StreamUrlCache.getValidCachedStreamUrl(videoId, sessionFingerprint)
-            val candidateUrl =
-                if (cached != null && cached.matchesFormat(candidate.itag, candidate.contentLength, pinnedFormat?.resumePosition ?: 0L)) {
-                    cached.url
-                } else {
-                    PlaybackStreamUrlDecipher.findUrlOrNull(candidate, videoId, client, authState)
-                } ?: continue
+            // The caller already checked the cache. Keep this response's URL and format together.
+            val candidateUrl = PlaybackStreamUrlDecipher.findUrlOrNull(candidate, videoId, client, authState) ?: continue
 
             selectedFormat = candidate
             selectedUrl = candidateUrl
@@ -125,7 +121,9 @@ internal object PlaybackCandidateUrlResolver {
         Timber.tag(TAG).i("Format found: ${selectedFormat.mimeType}, bitrate: ${selectedFormat.bitrate}")
         Timber.tag(TAG).v("Stream expires in: $streamExpiresInSeconds seconds")
 
-        StreamUrlCache.lastSuccessfulClientKey = StreamClientUtils.buildClientKey(client)
+        if (sessionFingerprint == YouTube.currentPlaybackAuthState().fingerprint) {
+            StreamUrlCache.lastSuccessfulClientKey = StreamClientUtils.buildClientKey(client)
+        }
 
         return ResolvedStreamCandidate(
             format = selectedFormat,

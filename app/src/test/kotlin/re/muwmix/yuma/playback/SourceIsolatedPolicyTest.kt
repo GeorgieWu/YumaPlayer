@@ -28,7 +28,9 @@ import re.muwmix.yuma.innertube.YouTube
 import re.muwmix.yuma.innertube.models.response.PlayerResponse
 import re.muwmix.yuma.playback.crossfade.isSourceFullyCached
 import re.muwmix.yuma.playback.engine.PlayerEngineHolder
+import re.muwmix.yuma.playback.resolvers.PlaybackUrlContext
 import re.muwmix.yuma.playback.resolvers.StreamUrl
+import re.muwmix.yuma.playback.resolvers.bindPlaybackUrl
 import re.muwmix.yuma.playback.resolvers.buildResolvedFlacDataSpec
 import re.muwmix.yuma.playback.resolvers.getOrResolveContentLength
 import re.muwmix.yuma.playback.resolvers.persistPlaybackFormat
@@ -356,6 +358,27 @@ class SourceIsolatedPolicyTest {
         val savedYt = savedFormats.lastOrNull { it.id == "${mediaId}_YT_MUSIC" }
         assertNotNull(savedYt)
         assertEquals("${mediaId}_YT_MUSIC", savedYt?.id)
+    }
+
+    @Test
+    fun memoryPlaybackChecksTheNetworkAndPreservesItOnContinuation() {
+        var network = 11L
+        every { service.playerEngineHolder } returns PlayerEngineHolder { network }
+        val url = "https://yt.example/stream"
+        StreamUrlCache.putCachedStreamUrl(mediaId, url, 251, 300, "auth_fp", networkHandle = network)
+        every { database.getFormatById(any()) } returns null
+        val spec = DataSpec.Builder().setUri(mediaId.toUri()).setKey(mediaId).build()
+        fun resolve() = service.resolveFromMemoryUrlPolicy(spec, mediaId, "auth_fp", PlaybackSource.YT_MUSIC, null, null)
+        val hit = requireNotNull(resolve())
+        val request = hit.subrange(10L).customData as PlaybackUrlContext
+        assertEquals(11L, request.networkHandle)
+        assertEquals("auth_fp", request.fingerprint)
+        network = 12L
+        assertNull(resolve())
+        val staleNetwork = runCatching { service.bindPlaybackUrl(spec, url, "auth_fp", 11L) }
+        val staleSession = runCatching { service.bindPlaybackUrl(spec, url, "previous", 12L) }
+        assertTrue(staleNetwork.exceptionOrNull() is java.io.IOException)
+        assertTrue(staleSession.exceptionOrNull() is java.io.IOException)
     }
 
     @Test

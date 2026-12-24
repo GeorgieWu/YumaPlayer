@@ -126,7 +126,7 @@ class StreamPrefetcherTest {
         every { uri.toString() } returns url
         every { Uri.parse(url) } returns uri
         val spec = DataSpec.Builder().setUri(uri).setPosition(1_048_576L).build()
-        val network = mockk<Network>()
+        val network = mockk<Network> { every { networkHandle } returns 101L }
         val cm = mockk<ConnectivityManager>(relaxed = true)
         every { cm.activeNetwork } returns network
         val format = mockk<FormatEntity>(relaxed = true)
@@ -146,13 +146,13 @@ class StreamPrefetcherTest {
         val fp = "test-auth-fp"
         val newer = "https://media.example/new"
         for (id in listOf("track-0", "track-1")) {
-            YouTubeStreamUrlCache.putCachedStreamUrl(id, url, 140, 600, fp)
+            YouTubeStreamUrlCache.putCachedStreamUrl(id, url, 140, 600, fp, networkHandle = 101L)
         }
         mockkConstructor(CacheWriter::class)
         val attempts = AtomicInteger()
         every { anyConstructed<CacheWriter>().cache() } answers {
             if (attempts.incrementAndGet() == 2) {
-                YouTubeStreamUrlCache.putCachedStreamUrl("track-1", newer, 140, 600, fp)
+                YouTubeStreamUrlCache.putCachedStreamUrl("track-1", newer, 140, 600, fp, networkHandle = 101L)
             }
             throw HttpDataSource.InvalidResponseCodeException(403, "Forbidden", null, emptyMap(), spec, byteArrayOf())
         }
@@ -165,8 +165,8 @@ class StreamPrefetcherTest {
         mainExecutor.submit { prefetcher.prefetchAround(0) }.get(5, TimeUnit.SECONDS)
         withTimeout(10_000) { mainScope.coroutineContext.job.children.toList().forEach { it.join() } }
         assertEquals(2, attempts.get())
-        assertNull(YouTubeStreamUrlCache.getValidCachedStreamUrl("track-0", fp))
-        assertEquals(newer, YouTubeStreamUrlCache.getValidCachedStreamUrl("track-1", fp)?.url)
+        assertNull(YouTubeStreamUrlCache.getValidCachedStreamUrl("track-0", fp, networkHandle = 101L))
+        assertEquals(newer, YouTubeStreamUrlCache.getValidCachedStreamUrl("track-1", fp, networkHandle = 101L)?.url)
         for (role in listOf("CURRENT", "NEXT")) {
             verify { Log.w("YumaStream", match<String> { "prefetch_$role" in it && "1048576" in it && "private" !in it }) }
         }

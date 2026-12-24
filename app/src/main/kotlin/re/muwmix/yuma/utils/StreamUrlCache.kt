@@ -25,6 +25,7 @@ object StreamUrlCache {
         val expiresAtMs: Long,
         val authFingerprint: String,
         val contentLength: Long? = null,
+        val networkHandle: Long? = null,
     ) {
         fun matchesFormat(expectedItag: Int, expectedLength: Long?, position: Long = 0): Boolean {
             if (itag != expectedItag) return false
@@ -96,6 +97,7 @@ object StreamUrlCache {
         authFingerprint: String,
         nowMs: Long = System.currentTimeMillis(),
         minimumRemainingMs: Long = STREAM_URL_EXPIRY_SAFETY_MS,
+        networkHandle: Long? = null,
     ): CachedStreamUrl? {
         val entry = streamUrlCache[mediaId]
         if (entry == null) {
@@ -105,7 +107,7 @@ object StreamUrlCache {
         val fpMatch = entry.authFingerprint == authFingerprint
         val timeOk = entry.expiresAtMs > nowMs + minimumRemainingMs
         Timber.tag(logTag).d("GET_VALID [%s] sessionMatch=%b remainingMs=%d", mediaId, fpMatch, entry.expiresAtMs - nowMs)
-        return entry.takeIf { fpMatch && timeOk }
+        return entry.takeIf { fpMatch && timeOk && it.networkHandle == networkHandle }
     }
 
     fun putCachedStreamUrl(
@@ -115,6 +117,7 @@ object StreamUrlCache {
         expiresInSeconds: Int,
         authFingerprint: String,
         contentLength: Long? = null,
+        networkHandle: Long? = null,
     ) {
         val calculatedExpiryMs = System.currentTimeMillis() + (expiresInSeconds * 1000L)
         val urlExpiryMs = extractExpireTimestampMsFromUrl(url)
@@ -126,7 +129,10 @@ object StreamUrlCache {
 
         streamUrlCache.compute(mediaId) { _, existing ->
             if (authFingerprint != YouTube.currentPlaybackAuthState().fingerprint) return@compute existing
-            val safeExpiresAtMs = if (existing != null && existing.url == url) {
+            val safeExpiresAtMs = if (
+                existing != null && existing.url == url &&
+                existing.networkHandle == networkHandle && existing.authFingerprint == authFingerprint
+            ) {
                 minOf(existing.expiresAtMs, cappedExpiryMs)
             } else {
                 cappedExpiryMs
@@ -137,6 +143,7 @@ object StreamUrlCache {
                 contentLength = contentLength?.takeIf { it > 0 },
                 itag = itag,
                 expiresAtMs = safeExpiresAtMs,
+                networkHandle = networkHandle,
                 authFingerprint = authFingerprint,
             )
         }
@@ -153,9 +160,14 @@ object StreamUrlCache {
     }
 
     // The pending HTTP request can finish after a newer address has already been published.
-    internal fun removeFailedUrl(videoId: String, failedUrl: String, fingerprint: String): CachedStreamUrl? {
+    internal fun removeFailedUrl(
+        videoId: String,
+        failedUrl: String,
+        fingerprint: String,
+        networkHandle: Long? = null,
+    ): CachedStreamUrl? {
         val entry = streamUrlCache[videoId] ?: return null
-        if (entry.url != failedUrl || entry.authFingerprint != fingerprint) return null
+        if (entry.url != failedUrl || entry.authFingerprint != fingerprint || entry.networkHandle != networkHandle) return null
         return entry.takeIf { streamUrlCache.remove(videoId, entry) }
     }
 

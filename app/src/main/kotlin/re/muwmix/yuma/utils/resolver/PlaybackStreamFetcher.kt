@@ -21,6 +21,15 @@ import re.muwmix.yuma.utils.resolver.fetcher.PlaybackFallbackLadderResolver
 import re.muwmix.yuma.utils.resolver.fetcher.PlaybackMetadataFetcher
 import timber.log.Timber
 
+internal class PlaybackContextChangedException :
+    java.io.IOException("Playback network or session changed before opening the stream")
+
+internal fun checkPlaybackContext(networkHandle: Long?, currentNetworkHandle: Long?, fingerprint: String) {
+    if (networkHandle != currentNetworkHandle || fingerprint != YouTube.currentPlaybackAuthState().fingerprint) {
+        throw PlaybackContextChangedException()
+    }
+}
+
 internal data class PlaybackRequestKey(
     val videoId: String,
     val playlistId: String?,
@@ -86,6 +95,10 @@ object PlaybackStreamFetcher {
                 allowVisionOs = allowVisionOs,
                 preferMp4 = preferMp4,
             )
+        }.mapCatching { data ->
+            // A legitimate channel repair can change the fingerprint during resolution.
+            checkPlaybackContext(key.networkHandle, connectivityManager.activeNetwork?.networkHandle, data.authFingerprint)
+            data.copy(networkHandle = key.networkHandle)
         }
     }
 

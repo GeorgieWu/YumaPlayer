@@ -45,6 +45,19 @@ class YouTubeStreamUrlCacheTest {
     }
 
     @Test
+    fun switchingNetworksDoesNotReuseTheOldAddressOrItsExpiry() {
+        val url = "https://yt.example/same"
+        StreamUrlCache.putCachedStreamUrl(mediaId, url, itag, 300, authFingerprint, networkHandle = 1L)
+        assertEquals(url, StreamUrlCache.getValidCachedStreamUrl(mediaId, authFingerprint, networkHandle = 1L)?.url)
+        assertNull(StreamUrlCache.getValidCachedStreamUrl(mediaId, authFingerprint, networkHandle = 2L))
+        assertNull(StreamUrlCache.getValidCachedStreamUrl(mediaId, authFingerprint))
+        StreamUrlCache.putCachedStreamUrl(mediaId, url, itag, 0, authFingerprint, networkHandle = 1L)
+        StreamUrlCache.putCachedStreamUrl(mediaId, url, itag, 300, authFingerprint, networkHandle = 2L)
+        assertNull(StreamUrlCache.removeFailedUrl(mediaId, url, authFingerprint, networkHandle = 1L))
+        assertEquals(url, StreamUrlCache.getValidCachedStreamUrl(mediaId, authFingerprint, networkHandle = 2L)?.url)
+    }
+
+    @Test
     fun testSharedCacheHitAfterPrefetch() {
         StreamUrlCache.putCachedStreamUrl(
             mediaId = mediaId,

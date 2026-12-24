@@ -133,6 +133,7 @@ object YTPlayerUtils {
         val streamUrl: String,
         val streamExpiresInSeconds: Int,
         val authFingerprint: String,
+        val networkHandle: Long? = null,
     )
 
     /**

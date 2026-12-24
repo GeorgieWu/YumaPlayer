@@ -24,6 +24,7 @@ import re.muwmix.yuma.utils.AuthScopedCacheValue
 import re.muwmix.yuma.utils.StreamUrlCache
 import re.muwmix.yuma.utils.YTPlayerUtils
 import re.muwmix.yuma.utils.get
+import re.muwmix.yuma.utils.resolver.checkPlaybackContext
 import timber.log.Timber
 
 internal fun resolveFlacKeyMetadataLength(
@@ -138,10 +139,27 @@ internal fun MusicService.buildResolvedFlacDataSpec(
         .build()
 }
 
+// Media3 keeps customData across subranges and HTTP failures without sending it in the request.
+internal class PlaybackUrlContext(val fingerprint: String, val networkHandle: Long?)
+
+internal fun MusicService.bindPlaybackUrl(
+    spec: DataSpec,
+    url: String,
+    fingerprint: String,
+    networkHandle: Long?,
+): DataSpec {
+    checkPlaybackContext(networkHandle, playerEngineHolder.currentNetworkHandle, fingerprint)
+    return spec.buildUpon()
+        .setUri(url.toUri())
+        .setCustomData(PlaybackUrlContext(fingerprint, networkHandle))
+        .build()
+}
+
 internal fun MusicService.buildResolvedPlaybackDataSpec(
     dataSpec: DataSpec,
     mediaId: String,
     cached: AuthScopedCacheValue,
+    networkHandle: Long?,
     knownContentLength: Long?,
     storedFormat: FormatEntity?,
     explicitKey: String? = null,
@@ -149,7 +167,7 @@ internal fun MusicService.buildResolvedPlaybackDataSpec(
     scope.launch(Dispatchers.IO) { recoverSong(mediaId) }
     val targetKey = explicitKey ?: resolveTargetDataKey(mediaId, PlaybackSource.YT_MUSIC)
     val specWithKey = if (dataSpec.key != targetKey) dataSpec.buildUpon().setKey(targetKey).build() else dataSpec
-    val resolvedDataSpec = specWithKey.withUri(cached.url.toUri())
+    val resolvedDataSpec = bindPlaybackUrl(specWithKey, cached.url, cached.authFingerprint, networkHandle)
     val length =
         resolveStreamChunkLength(
             requestedLength = dataSpec.length,
@@ -187,6 +205,7 @@ internal fun MusicService.resolveFromMemoryUrlPolicy(
         mediaId = mediaId,
         authFingerprint = authFingerprint,
         minimumRemainingMs = YTPlayerUtils.STREAM_URL_EXPIRY_SAFETY_MS,
+        networkHandle = playerEngineHolder.currentNetworkHandle,
     )
 
     if (cachedPlayback != null) {
@@ -205,6 +224,7 @@ internal fun MusicService.resolveFromMemoryUrlPolicy(
             dataSpec = dataSpec,
             mediaId = mediaId,
             cached = cachedPlayback.toAuthScopedCacheValue(),
+            networkHandle = cachedPlayback.networkHandle,
             knownContentLength = resolvedLength,
             storedFormat = effectiveFormat,
         )

@@ -377,7 +377,10 @@ internal fun MusicService.createPlaybackRecoveryEngine(): PlaybackRecoveryEngine
                 return cacheDir.directorySizeBytes()
             }
         },
-        networkState = { isNetworkConnected.value },
+        networkState = object : PlaybackRecoveryEngine.NetworkState {
+            override fun isNetworkConnected() = this@createPlaybackRecoveryEngine.isNetworkConnected.value
+            override fun currentNetworkHandle() = playerEngineHolder.currentNetworkHandle
+        },
         loginPrompt = object : PlaybackRecoveryEngine.LoginPrompt {
             override fun isAppInForeground(): Boolean = this@createPlaybackRecoveryEngine.isAppInForeground()
             override fun openLogin(mediaId: String, targetUrl: String) {

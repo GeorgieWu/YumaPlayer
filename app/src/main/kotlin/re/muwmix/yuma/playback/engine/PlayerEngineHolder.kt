@@ -85,6 +85,7 @@ import java.util.concurrent.TimeUnit
 
 @UnstableApi
 class PlayerEngineHolder(private val network: () -> Long? = { null }) {
+    internal val currentNetworkHandle: Long? get() = network()
     lateinit var localPlayer: ExoPlayer
     lateinit var player: Player
     lateinit var controller: DeckController

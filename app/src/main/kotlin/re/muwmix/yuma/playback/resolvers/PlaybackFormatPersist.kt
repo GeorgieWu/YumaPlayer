@@ -8,7 +8,6 @@ package re.muwmix.yuma.playback.resolvers
 
 import re.muwmix.yuma.playback.engine.*
 
-import androidx.core.net.toUri
 import androidx.media3.datasource.DataSpec
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
@@ -194,6 +193,9 @@ internal fun MusicService.persistPlaybackFormat(
 
     val streamUrl = playbackData.streamUrl
 
+    val targetDataKey = resolveTargetDataKey(mediaId, PlaybackSource.YT_MUSIC)
+    val specWithKey = if (dataSpec.key != targetDataKey) dataSpec.buildUpon().setKey(targetDataKey).build() else dataSpec
+    val resolvedDataSpec = bindPlaybackUrl(specWithKey, streamUrl, playbackData.authFingerprint, playbackData.networkHandle)
     StreamUrlCache.putCachedStreamUrl(
         mediaId = mediaId,
         url = streamUrl,
@@ -201,10 +203,8 @@ internal fun MusicService.persistPlaybackFormat(
         expiresInSeconds = playbackData.streamExpiresInSeconds,
         authFingerprint = playbackData.authFingerprint,
         contentLength = format.contentLength,
+        networkHandle = playbackData.networkHandle,
     )
-    val targetDataKey = resolveTargetDataKey(mediaId, PlaybackSource.YT_MUSIC)
-    val specWithKey = if (dataSpec.key != targetDataKey) dataSpec.buildUpon().setKey(targetDataKey).build() else dataSpec
-    val resolvedDataSpec = specWithKey.withUri(streamUrl.toUri())
     val length =
         resolveStreamChunkLength(
             requestedLength = dataSpec.length,

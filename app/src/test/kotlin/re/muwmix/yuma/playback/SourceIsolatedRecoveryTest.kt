@@ -37,6 +37,7 @@ import re.muwmix.yuma.playback.resolvers.StreamUrl
 import re.muwmix.yuma.playback.resolvers.updateActualPlaybackSources
 import re.muwmix.yuma.utils.AuthScopedCacheValue
 import re.muwmix.yuma.utils.StreamClientUtils
+import re.muwmix.yuma.playback.resolvers.PlaybackUrlContext
 import re.muwmix.yuma.utils.StreamUrlCache
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -177,11 +178,13 @@ class SourceIsolatedRecoveryTest {
         val url = "https://yt.example/stream?c=WEB_CREATOR"
         val client = StreamClientUtils.resolveRequestProfile(url).clientKey
         val fingerprint = YouTube.currentPlaybackAuthState().fingerprint
-        val cases = listOf("expired", "replaced", "absent", "fresh")
+        val cases = listOf("expired", "replaced", "absent", "fresh", "oldNetwork", "oldSession", "changedBeforeRefresh")
         for (kind in cases) {
             val id = "forbiddenTrack-$kind"
             val queueId = "spotify:$id"
-            val spec = DataSpec.Builder().setUri(Uri.parse(url)).setKey(ytStreamCacheKey(id)).setPosition(123456L).build()
+            val request = PlaybackUrlContext(if (kind == "oldSession") "previous" else fingerprint, 11L)
+            val spec = DataSpec.Builder().setUri(Uri.parse(url)).setKey(ytStreamCacheKey(id))
+                .setCustomData(request).setPosition(123456L).build()
             val forbidden = HttpDataSource.InvalidResponseCodeException(
                 403, "Forbidden", null, emptyMap(), spec, byteArrayOf(),
             )
@@ -196,15 +199,27 @@ class SourceIsolatedRecoveryTest {
             val cache = mockk<PlaybackRecoveryEngine.CacheOps>(relaxed = true)
             val replacement = "https://yt.example/new?c=WEB_CREATOR"
             if (kind != "absent") {
-                StreamUrlCache.putCachedStreamUrl(id, url, 140, if (kind == "expired") 0 else 600, fingerprint)
+                StreamUrlCache.putCachedStreamUrl(
+                    id, url, 140, if (kind == "expired") 0 else 600, fingerprint,
+                    networkHandle = if (kind == "oldNetwork") 12L else 11L,
+                )
             }
-            if (kind == "replaced") StreamUrlCache.putCachedStreamUrl(id, replacement, 140, 600, fingerprint)
+            if (kind == "replaced") StreamUrlCache.putCachedStreamUrl(id, replacement, 140, 600, fingerprint, networkHandle = 11L)
+            val network = object : PlaybackRecoveryEngine.NetworkState {
+                override fun isNetworkConnected() = true
+                override fun currentNetworkHandle() = if (kind == "changedBeforeRefresh" || kind == "oldNetwork") 12L else 11L
+            }
             val router = StreamErrorRouter(
-                CoroutineScope(Dispatchers.Unconfined), player, cache, { true },
+                CoroutineScope(Dispatchers.Unconfined), player, cache, network,
                 mockk(relaxed = true), mockk(relaxed = true),
             )
             assertEquals(RecoveryDecision.Retry, router.onPlayerError(error))
-            assertEquals(if (kind == "replaced") replacement else null, StreamUrlCache.getCachedStreamUrl(id)?.url)
+            val expected = when (kind) {
+                "replaced" -> replacement
+                "oldNetwork", "oldSession" -> url
+                else -> null
+            }
+            assertEquals(expected, StreamUrlCache.getCachedStreamUrl(id)?.url)
             assertEquals(kind == "fresh", StreamUrlCache.isStreamClientTemporarilyBlocked(id, client, fingerprint))
             assertEquals(false, StreamUrlCache.isStreamClientTemporarilyBlocked(queueId, client, fingerprint))
             verify(exactly = 1) { player.registerRetryAttempt(queueId) }

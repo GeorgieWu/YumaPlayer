@@ -361,7 +361,9 @@ internal class StreamPrefetcher(
             }
             if (!resolvedFlac) {
                 val authFingerprint = YouTube.currentPlaybackAuthState().fingerprint
-                val cached = YouTubeStreamUrlCache.getValidCachedStreamUrl(mediaId, authFingerprint)
+                val cached = YouTubeStreamUrlCache.getValidCachedStreamUrl(
+                    mediaId, authFingerprint, networkHandle = netState.network.networkHandle,
+                )
                 val storedFormat = if (cached != null) {
                     delegate.database.getFormatById("${mediaId}_${PlaybackSource.YT_MUSIC.name}")
                 } else null
@@ -375,6 +377,7 @@ internal class StreamPrefetcher(
                         YTPlayerUtils.playerResponseForPlayback(mediaId, null, if (bypassFlac) AudioQuality.LOW else quality, cm, streamClient, isMetered, pinned)
                     }.getOrNull()
                     if (res != null) {
+                        if (res.networkHandle != netState.network.networkHandle || res.authFingerprint != authFingerprint) return
                         if (!currentCoroutineContext().isActive || !isCurrent()) return
                         res.playbackTracking?.remotePlaybackTrackingUrl()?.let { cacheSpec.remotePlaybackTrackingUrlCache[mediaId] = it }
                         val format = res.format
@@ -398,6 +401,7 @@ internal class StreamPrefetcher(
                             expiresInSeconds = res.streamExpiresInSeconds,
                             authFingerprint = res.authFingerprint,
                             contentLength = format.contentLength,
+                            networkHandle = res.networkHandle,
                         )
                         downloadUrl = res.streamUrl
                         targetCacheKey = ytStreamCacheKey(mediaId)
@@ -437,7 +441,9 @@ internal class StreamPrefetcher(
                 currentCoroutineContext().ensureActive()
                 val failure = PlaybackErrorClassifiers.findRetryableStreamFailure(error)
                 if (youtubeSession != null && failure != null) {
-                    YouTubeStreamUrlCache.removeFailedUrl(mediaId, failure.dataSpec.uri.toString(), youtubeSession)
+                    YouTubeStreamUrlCache.removeFailedUrl(
+                        mediaId, failure.dataSpec.uri.toString(), youtubeSession, netState.network.networkHandle,
+                    )
                 }
                 throw error
             }

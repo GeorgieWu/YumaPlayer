@@ -14,6 +14,7 @@ import re.muwmix.yuma.R
 import re.muwmix.yuma.constants.AudioQuality
 import re.muwmix.yuma.playback.MusicService
 import re.muwmix.yuma.utils.YTPlayerUtils
+import re.muwmix.yuma.utils.resolver.PlaybackContextChangedException
 import re.muwmix.yuma.utils.withPlaybackAuthRepair
 import timber.log.Timber
 
@@ -52,6 +53,9 @@ internal fun MusicService.resolveYtPlaybackResponse(
                 throw throwable
             }
             when {
+                // Let Media3 reopen the data source with the new context under its existing I/O retry policy.
+                throwable is PlaybackContextChangedException -> throw throwable
+
                 throwable is YTPlayerUtils.InvalidPlaybackLoginContextException -> {
                     promptLoginRecovery(mediaId, throwable.targetUrl)
                     throw PlaybackException(

@@ -17,6 +17,7 @@ import re.muwmix.yuma.R
 import re.muwmix.yuma.innertube.YouTube
 import re.muwmix.yuma.playback.engine.extractMediaIdFromCacheKey
 import re.muwmix.yuma.spotify.SpotifyPlaceholders
+import re.muwmix.yuma.playback.resolvers.PlaybackUrlContext
 import re.muwmix.yuma.utils.StreamUrlCache
 import re.muwmix.yuma.utils.StreamClientUtils
 import re.muwmix.yuma.utils.YTPlayerUtils
@@ -273,12 +274,16 @@ class StreamErrorRouter(
         val streamId = spec.key?.let(::extractMediaIdFromCacheKey) ?: mediaId
         val failedUrl = spec.uri.toString()
         val authFingerprint = YouTube.currentPlaybackAuthState().fingerprint
-        val matched = StreamUrlCache.removeFailedUrl(streamId, failedUrl, authFingerprint)
+        val request = spec.customData as? PlaybackUrlContext
+        val matched = if (request == null || request.fingerprint == authFingerprint) {
+            StreamUrlCache.removeFailedUrl(streamId, failedUrl, authFingerprint, request?.networkHandle)
+        } else null
         if (matched == null) cacheOps.removeFailedAlternativeUrl(streamId, failedUrl)
         if (isFullyCachedMedia) return false
 
         val requestProfile = StreamClientUtils.resolveRequestProfile(failedUrl)
-        val staleUrl = YTPlayerUtils.isExpiredOrNearExpiredStreamUrl(failedUrl) ||
+        val staleUrl = (request != null && request.networkHandle != networkState.currentNetworkHandle()) ||
+            YTPlayerUtils.isExpiredOrNearExpiredStreamUrl(failedUrl) ||
             matched?.isValidFor(authFingerprint) == false
         Timber.tag(TAG).i(
             "HTTP %d source=playback offset=%d cacheMatch=%b remainingMs=%s stale=%b",

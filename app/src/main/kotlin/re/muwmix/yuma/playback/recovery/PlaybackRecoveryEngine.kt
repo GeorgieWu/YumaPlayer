@@ -60,6 +60,7 @@ class PlaybackRecoveryEngine(
 
     fun interface NetworkState : NetworkStallReviver.NetworkState {
         override fun isNetworkConnected(): Boolean
+        fun currentNetworkHandle(): Long? = null
     }
 
     interface LoginPrompt {
