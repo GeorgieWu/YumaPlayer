@@ -103,8 +103,14 @@ object PlaybackAuthCoordinator {
                 ?.takeIf { it.isNotBlank() }
 
         if (refreshedVisitorData != null) {
-            YouTube.visitorData = refreshedVisitorData
-            return authState.copy(visitorData = refreshedVisitorData).normalized()
+            val refreshed = authState.copy(visitorData = refreshedVisitorData).normalized()
+            // Forced repairs publish all their changes atomically at the call site.
+            if (forceRefresh || YouTube.applyPlaybackAuthRepair(authState, refreshed)) return refreshed
+            val current = YouTube.currentPlaybackAuthState()
+            if (!current.visitorData.isNullOrBlank() && current.copy(visitorData = authState.visitorData) == authState) {
+                return current
+            }
+            throw CancellationException("Session changed while preparing playback")
         }
 
         return authState

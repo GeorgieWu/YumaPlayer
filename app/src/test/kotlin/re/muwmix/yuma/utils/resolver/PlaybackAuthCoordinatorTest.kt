@@ -45,6 +45,38 @@ class PlaybackAuthCoordinatorTest {
     }
 
     @Test
+    fun guestLookupCannotPublishAfterLogin() = runBlocking {
+        val guest = PlaybackAuthState.EMPTY
+        coEvery { YouTube.visitorData() } returns Result.success("guest-visitor")
+        every { YouTube.currentPlaybackAuthState() } returns ready
+        every { YouTube.applyPlaybackAuthRepair(guest, guest.copy(visitorData = "guest-visitor")) } returns false
+        val result = runCatching {
+            PlaybackAuthCoordinator.ensureVisitorDataReady("track", guest, reason = "test")
+        }
+        assertTrue(result.exceptionOrNull() is CancellationException)
+        verify(exactly = 0) { YouTube.visitorData = any() }
+    }
+
+    @Test
+    fun concurrentGuestLookupUsesTheVisitorAlreadyPublished() = runBlocking {
+        val guest = PlaybackAuthState.EMPTY
+        val winner = guest.copy(visitorData = "first")
+        coEvery { YouTube.visitorData() } returns Result.success("second")
+        every { YouTube.currentPlaybackAuthState() } returns winner
+        every { YouTube.applyPlaybackAuthRepair(guest, guest.copy(visitorData = "second")) } returns false
+        assertSame(winner, PlaybackAuthCoordinator.ensureVisitorDataReady("track", guest, reason = "test"))
+    }
+
+    @Test
+    fun forcedVisitorRefreshLeavesTheAtomicUpdateToItsCaller() = runBlocking {
+        coEvery { YouTube.visitorData() } returns Result.success("refreshed")
+        val result = PlaybackAuthCoordinator.ensureVisitorDataReady("track", ready, forceRefresh = true, reason = "test")
+        assertEquals(ready.copy(visitorData = "refreshed"), result)
+        verify(exactly = 0) { YouTube.visitorData = any() }
+        verify(exactly = 0) { YouTube.applyPlaybackAuthRepair(any(), any()) }
+    }
+
+    @Test
     fun missingChannelRestoredOnlyForOriginalAccount() = runBlocking {
         coEvery { YouTube.accountDataSyncId(incomplete) } returns Result.success("channel")
         every { YouTube.applyPlaybackAuthRepair(incomplete, ready) } returns true
