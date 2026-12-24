@@ -71,8 +71,6 @@ object BotGuardTokenGenerator {
     private const val GENERATE_IT_URL = "https://www.youtube.com/api/jnn/v1/GenerateIT"
     private const val REQUEST_KEY = "O43z0dpjhgX20SCx4KAo"
     private const val API_KEY = "AIzaSyDyT5W0Jh49F30Pqqtyfdf7pDLFKLJoAnw"
-    private const val WV_USER_AGENT =
-        "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.3"
     private const val JS_BRIDGE = "BotGuardBridge"
 
     /** Timeout for first call (cold start: WebView boot + BotGuard bootstrap). */
@@ -347,6 +345,8 @@ object BotGuardTokenGenerator {
         private val webView: WebView,
         private val readySignal: CancellableContinuation<BotGuardEngine>,
     ) {
+        // WebView settings must be read on the main thread, before any background requests.
+        private val userAgent = webView.settings.userAgentString
         private val scope = MainScope()
         private val closed = AtomicBoolean(false)
         private val readyCompleted = AtomicBoolean(false)
@@ -538,7 +538,7 @@ object BotGuardTokenGenerator {
                         .post(jsonBody.toRequestBody())
                         .headers(
                             mapOf(
-                                "User-Agent" to WV_USER_AGENT,
+                                "User-Agent" to userAgent,
                                 "Accept" to "application/json",
                                 "Content-Type" to "application/json+protobuf",
                                 "x-goog-api-key" to API_KEY,
@@ -586,7 +586,6 @@ object BotGuardTokenGenerator {
                         val wv =
                             WebView(context).apply {
                                 settings.javaScriptEnabled = true
-                                settings.userAgentString = WV_USER_AGENT
                                 settings.blockNetworkLoads = true
                                 webChromeClient =
                                     object : WebChromeClient() {
