@@ -417,7 +417,13 @@ internal class StreamPrefetcher(
         val dataSpec = DataSpec.Builder().setUri(downloadUrl.toUri()).setKey(targetCacheKey).apply {
             if (requestHeaders.isNotEmpty()) setHttpRequestHeaders(requestHeaders)
         }.build()
-        val cacheDataSource = CacheDataSource.Factory().setCache(cache).setUpstreamDataSourceFactory(OkHttpDataSource.Factory(downloadClient))
+        val http = OkHttpDataSource.Factory(downloadClient)
+        val upstream = if (youtubeSession != null) {
+            ChunkedDataSource.Factory.playback(http, prefetch = true)
+        } else {
+            http
+        }
+        val cacheDataSource = CacheDataSource.Factory().setCache(cache).setUpstreamDataSourceFactory(upstream)
             .setCacheWriteDataSinkFactory(CacheDataSink.Factory().setCache(cache).setBufferSize(256 * 1024))
             .setFlags(CacheDataSource.FLAG_IGNORE_CACHE_ON_ERROR).createDataSource()
 

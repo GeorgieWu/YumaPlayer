@@ -4,8 +4,6 @@
 
 package re.muwmix.yuma.playback.engine
 
-import re.muwmix.yuma.playback.PlaybackTiming
-
 import android.net.Uri
 import androidx.media3.common.C
 import androidx.media3.common.util.UnstableApi
@@ -13,6 +11,8 @@ import androidx.media3.datasource.DataSource
 import androidx.media3.datasource.DataSpec
 import androidx.media3.datasource.HttpDataSource
 import androidx.media3.datasource.TransferListener
+import re.muwmix.yuma.playback.PlaybackConstants
+import re.muwmix.yuma.playback.PlaybackTiming
 import timber.log.Timber
 import java.io.EOFException
 
@@ -23,8 +23,11 @@ private const val SMALL_STREAM_CHUNK_BYTES: Long = 512 * 1024L
 class ChunkedDataSource(
     private val upstream: DataSource,
     private val chunkBytes: Long = STREAM_CHUNK_BYTES,
-    private val isDownload: Boolean = false,
+    private val source: Source = Source.PLAYBACK,
 ) : DataSource {
+    enum class Source(val label: String) {
+        PLAYBACK("playback"), PREFETCH("prefetch"), DOWNLOAD("download"),
+    }
 
     private var baseSpec: DataSpec? = null
     private var position = 0L
@@ -111,7 +114,8 @@ class ChunkedDataSource(
             } catch (closeFailure: Exception) {
                 failure.addSuppressed(closeFailure)
             }
-            if (failure is HttpDataSource.InvalidResponseCodeException) {
+            // StreamPrefetcher logs failures with the current/next track distinction.
+            if (source != Source.PREFETCH && failure is HttpDataSource.InvalidResponseCodeException) {
                 android.util.Log.w("YumaStream", describeRequest(spec, failure.responseCode))
             }
             throw failure
@@ -119,9 +123,8 @@ class ChunkedDataSource(
     }
 
     private fun describeRequest(spec: DataSpec, status: Int): String {
-        val source = if (isDownload) "download" else "playback"
         val client = spec.uri.getQueryParameter("c")?.takeIf { it.matches(CLIENT_NAME) } ?: "unknown"
-        return "HTTP $status source=$source client=$client positionBytes=${spec.position} " +
+        return "HTTP $status source=${source.label} client=$client positionBytes=${spec.position} " +
             "length=${spec.length} initialPosition=${baseSpec?.position}"
     }
 
@@ -207,9 +210,18 @@ class ChunkedDataSource(
     class Factory(
         private val upstream: DataSource.Factory,
         private val chunkBytes: Long = STREAM_CHUNK_BYTES,
-        private val isDownload: Boolean = false,
+        private val source: Source = Source.PLAYBACK,
     ) : DataSource.Factory {
         override fun createDataSource(): DataSource =
-            ChunkedDataSource(upstream.createDataSource(), chunkBytes, isDownload)
+            ChunkedDataSource(upstream.createDataSource(), chunkBytes, source)
+
+        companion object {
+            internal fun playback(upstream: DataSource.Factory, prefetch: Boolean = false) =
+                Factory(
+                    upstream,
+                    PlaybackConstants.CHUNK_LENGTH,
+                    if (prefetch) Source.PREFETCH else Source.PLAYBACK,
+                )
+        }
     }
 }

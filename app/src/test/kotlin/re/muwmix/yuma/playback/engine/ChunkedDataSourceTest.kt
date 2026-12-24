@@ -50,6 +50,40 @@ class ChunkedDataSourceTest {
     }
 
     @Test
+    fun prefetchAndPlaybackResumeAtTheEndOfAShortServerRange() {
+        val uri = mockk<Uri> {
+            every { host } returns "example.googlevideo.com"
+            every { getQueryParameter("clen") } returns "20000000"
+        }
+        val spec = DataSpec.Builder().setUri(uri).setPosition(100L)
+            .setLength(PlaybackConstants.CHUNK_LENGTH + 2L).build()
+        mockkObject(PlaybackTiming)
+        try {
+            every { PlaybackTiming.nowNanos() } returns 1L
+            for (prefetch in listOf(false, true)) {
+                val upstream = mockk<DataSource>(relaxed = true)
+                val requests = mutableListOf<DataSpec>()
+                every { upstream.open(capture(requests)) } answers { firstArg<DataSpec>().length }
+                every { upstream.responseHeaders } returns
+                    mapOf("Content-Range" to listOf("bytes 100-103/20000000")) andThen emptyMap()
+                every { upstream.read(any(), 0, 4) } returns 4
+                val source = ChunkedDataSource.Factory.playback(DataSource.Factory { upstream }, prefetch)
+                    .createDataSource()
+                try {
+                    assertEquals(spec.length, source.open(spec))
+                    repeat(2) { assertEquals(4, source.read(ByteArray(4), 0, 4)) }
+                    assertEquals(listOf(100L, 104L), requests.map { it.position })
+                    assertEquals(listOf(PlaybackConstants.CHUNK_LENGTH, spec.length - 4), requests.map { it.length })
+                } finally {
+                    source.close()
+                }
+            }
+        } finally {
+            unmockkObject(PlaybackTiming)
+        }
+    }
+
+    @Test
     fun failedChunkClosesUpstreamAndPreservesExactOffsetForRetry() {
         val upstream = mockk<DataSource>(relaxed = true)
         val uri = mockk<Uri> {

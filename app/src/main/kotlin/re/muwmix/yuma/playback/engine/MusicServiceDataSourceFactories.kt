@@ -5,7 +5,6 @@
 package re.muwmix.yuma.playback.engine
 
 import re.muwmix.yuma.playback.MusicService
-import re.muwmix.yuma.playback.PlaybackConstants
 import re.muwmix.yuma.playback.service.resolvePlaybackDataSpec
 
 import android.media.MediaCodecList
@@ -76,9 +75,8 @@ internal fun MusicService.createResolvedUpstreamDataSourceFactory(): DataSource.
     val youtubeMediaFactory =
         DefaultDataSource.Factory(
             applicationContext,
-            ChunkedDataSource.Factory(
+            ChunkedDataSource.Factory.playback(
                 upstream = OkHttpDataSource.Factory(playerEngineHolder.mediaOkHttpClient),
-                chunkBytes = PlaybackConstants.CHUNK_LENGTH,
             ),
         )
     val extractorMediaFactory =
