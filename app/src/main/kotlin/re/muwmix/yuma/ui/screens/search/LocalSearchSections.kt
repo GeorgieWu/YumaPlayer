@@ -9,7 +9,6 @@ package re.muwmix.yuma.ui.screens.search
 import android.content.Context
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
@@ -26,6 +25,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -43,6 +43,12 @@ import re.muwmix.yuma.playback.PlayerConnection
 import re.muwmix.yuma.ui.component.MenuState
 import re.muwmix.yuma.ui.screens.search.LocalFilter
 import re.muwmix.yuma.ui.settings.SettingsDimensions
+import re.muwmix.yuma.ui.theme.LocalYumaColors
+import re.muwmix.yuma.ui.theme.LocalYumaDesignTokens
+import re.muwmix.yuma.ui.theme.rememberYumaCardShape
+import re.muwmix.yuma.ui.theme.yumaClickable
+import re.muwmix.yuma.ui.theme.yumaGlassCard
+import re.muwmix.yuma.ui.theme.yumaHardShadow
 
 internal fun LazyListScope.localSearchSectionHeader(
     filter: LocalFilter,
@@ -50,15 +56,27 @@ internal fun LazyListScope.localSearchSectionHeader(
     onClick: () -> Unit,
 ) {
     item(key = filter) {
+        val colors = LocalYumaColors.current
+        val tokens = LocalYumaDesignTokens.current
         val filterIcon = localFilterIcon(filter)
+        val cardShape = rememberYumaCardShape(
+            tokens,
+            radiusOverrideDp = (tokens.cornerRadiusDp * (SettingsDimensions.SegmentedCornerLarge.value / 16f)).coerceAtMost(32f),
+        )
+        val iconShape = rememberYumaCardShape(tokens, radiusOverrideDp = SettingsDimensions.SegmentedCornerSmall.value)
+        val bgScale = if (tokens.bgEffectAlpha != 0.12f) tokens.bgEffectAlpha / 0.12f else 1f
 
         Row(
             verticalAlignment = Alignment.CenterVertically,
             modifier =
                 Modifier
                     .fillMaxWidth()
+                    .padding(horizontal = SettingsDimensions.ScreenHorizontalPadding)
                     .focusable()
-                    .clickable(onClick = onClick)
+                    .yumaClickable(onClick = onClick)
+                    .yumaHardShadow(shape = cardShape, enabled = tokens.hardShadowEnabled, offsetX = 2.dp, offsetY = 2.dp)
+                    .yumaGlassCard(shape = cardShape)
+                    .clip(cardShape)
                     .padding(horizontal = SettingsDimensions.SpaceL, vertical = SettingsDimensions.SpaceM),
         ) {
             Box(
@@ -70,12 +88,12 @@ internal fun LazyListScope.localSearchSectionHeader(
                             color =
                                 if (pureBlack) {
                                     Color.White.copy(
-                                        alpha = 0.08f,
+                                        alpha = (0.08f * bgScale).coerceIn(0f, 0.95f),
                                     )
                                 } else {
-                                    MaterialTheme.colorScheme.primary.copy(alpha = 0.08f)
+                                    MaterialTheme.colorScheme.primary.copy(alpha = (0.08f * bgScale).coerceIn(0f, 0.95f))
                                 },
-                            shape = RoundedCornerShape(10.dp),
+                            shape = iconShape,
                         ),
             ) {
                 Icon(
@@ -91,8 +109,8 @@ internal fun LazyListScope.localSearchSectionHeader(
             Text(
                 text = stringResource(localFilterTitle(filter)),
                 style = MaterialTheme.typography.titleSmall,
-                fontWeight = FontWeight.SemiBold,
-                color = if (pureBlack) Color.White.copy(alpha = 0.9f) else MaterialTheme.colorScheme.onSurface,
+                fontWeight = FontWeight.Bold,
+                color = if (pureBlack) Color.White.copy(alpha = 0.92f) else colors.textPrimary,
                 modifier = Modifier.weight(1f),
             )
 
@@ -105,7 +123,7 @@ internal fun LazyListScope.localSearchSectionHeader(
                             alpha = 0.3f,
                         )
                     } else {
-                        MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f)
+                        colors.textSecondary.copy(alpha = 0.6f)
                     },
             )
         }

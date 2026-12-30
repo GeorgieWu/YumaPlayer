@@ -7,9 +7,9 @@
 package re.muwmix.yuma.ui.screens.library
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -23,8 +23,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -40,7 +38,16 @@ import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
 import re.muwmix.yuma.R
 import re.muwmix.yuma.db.entities.Song
+import re.muwmix.yuma.ui.component.YumaPixelPlayButton
 import re.muwmix.yuma.ui.settings.SettingsDimensions
+import re.muwmix.yuma.ui.theme.LocalAccentFontFamily
+import re.muwmix.yuma.ui.theme.LocalYumaDesignTokens
+import re.muwmix.yuma.ui.theme.YumaSegmentPosition
+import re.muwmix.yuma.ui.theme.rememberYumaCardShape
+import re.muwmix.yuma.ui.theme.yumaClickable
+import re.muwmix.yuma.ui.theme.yumaCoverBorder
+import re.muwmix.yuma.ui.theme.yumaGlassCard
+import re.muwmix.yuma.ui.theme.yumaHardShadow
 
 fun LazyListScope.shortcutsSection(
     likedSongsCount: Int,
@@ -53,15 +60,16 @@ fun LazyListScope.shortcutsSection(
     onOpenLocal: () -> Unit,
 ) {
     item(key = "shortcuts_grid") {
+        val tokens = LocalYumaDesignTokens.current
         Column(
             modifier =
                 Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = SettingsDimensions.ScreenHorizontalPadding),
-            verticalArrangement = Arrangement.spacedBy(SettingsDimensions.SectionSpacing),
+                    .padding(horizontal = tokens.sectionSpacingDp.dp),
+            verticalArrangement = Arrangement.spacedBy(tokens.cardSpacingDp.dp),
         ) {
             Row(
-                horizontalArrangement = Arrangement.spacedBy(SettingsDimensions.SectionSpacing),
+                horizontalArrangement = Arrangement.spacedBy(tokens.cardSpacingDp.dp),
                 modifier = Modifier.fillMaxWidth(),
             ) {
                 ShortcutCard(
@@ -88,7 +96,7 @@ fun LazyListScope.shortcutsSection(
             }
 
             Row(
-                horizontalArrangement = Arrangement.spacedBy(SettingsDimensions.SectionSpacing),
+                horizontalArrangement = Arrangement.spacedBy(tokens.cardSpacingDp.dp),
                 modifier = Modifier.fillMaxWidth(),
             ) {
                 ShortcutCard(
@@ -122,32 +130,48 @@ fun LazyListScope.recentlyPlayedSection(
 ) {
     if (recentSongs.isNotEmpty()) {
         item(key = "recently_played") {
+            val tokens = LocalYumaDesignTokens.current
+            val cardRadius = (tokens.cornerRadiusDp * (SettingsDimensions.SegmentedCornerLarge.value / 16f)).coerceAtMost(32f)
+            val cardShape = rememberYumaCardShape(tokens = tokens, radiusOverrideDp = cardRadius)
+            val coverRadius = (tokens.cornerRadiusDp * (SettingsDimensions.GlassCornerRadius.value / 16f)).coerceAtMost(32f)
+            val coverShape = rememberYumaCardShape(tokens = tokens, radiusOverrideDp = coverRadius)
+            val badgeShape = rememberYumaCardShape(tokens = tokens, radiusOverrideDp = 14f)
             Column(modifier = Modifier.fillMaxWidth()) {
                 Text(
                     text = stringResource(R.string.recently_played),
                     style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-                    modifier = Modifier.padding(horizontal = 24.dp, vertical = 8.dp),
-                    color = MaterialTheme.colorScheme.onBackground,
+                    fontFamily = LocalAccentFontFamily.current,
+                    modifier = Modifier.padding(horizontal = tokens.sectionSpacingDp.dp, vertical = 8.dp),
+                    color = MaterialTheme.colorScheme.onSurface,
                 )
                 LazyRow(
-                    contentPadding = PaddingValues(horizontal = 24.dp),
-                    horizontalArrangement = Arrangement.spacedBy(16.dp),
+                    contentPadding = PaddingValues(horizontal = tokens.sectionSpacingDp.dp),
+                    horizontalArrangement = Arrangement.spacedBy(tokens.cardSpacingDp.dp),
                     modifier = Modifier.fillMaxWidth(),
                 ) {
                     items(recentSongs) { song ->
                         Column(
                             modifier =
                                 Modifier
-                                    .width(110.dp)
-                                    .clickable {
+                                    .width(124.dp)
+                                    .yumaClickable {
                                         onPlayRecent(song)
-                                    },
+                                    }
+                                    .yumaHardShadow(shape = cardShape, enabled = tokens.hardShadowEnabled)
+                                    .yumaGlassCard(
+                                        shape = cardShape,
+                                        position = YumaSegmentPosition.Single,
+                                    )
+                                    .clip(cardShape)
+                                    .padding(6.dp),
                         ) {
                             Box(
                                 modifier =
                                     Modifier
-                                        .size(110.dp)
-                                        .clip(RoundedCornerShape(28.dp)),
+                                        .fillMaxWidth()
+                                        .aspectRatio(1f)
+                                        .clip(coverShape)
+                                        .yumaCoverBorder(coverShape, tokens),
                             ) {
                                 AsyncImage(
                                     model = song.song.thumbnailUrl,
@@ -155,23 +179,19 @@ fun LazyListScope.recentlyPlayedSection(
                                     contentScale = ContentScale.Crop,
                                     modifier = Modifier.fillMaxSize(),
                                 )
-                                Box(
-                                    modifier =
-                                        Modifier
-                                            .align(Alignment.BottomEnd)
-                                            .padding(8.dp)
-                                            .size(28.dp)
-                                            .clip(CircleShape)
-                                            .background(MaterialTheme.colorScheme.primary),
-                                    contentAlignment = Alignment.Center,
-                                ) {
-                                    Icon(
-                                        painter = painterResource(id = R.drawable.play),
-                                        contentDescription = null,
-                                        tint = MaterialTheme.colorScheme.onPrimary,
-                                        modifier = Modifier.size(14.dp),
-                                    )
-                                }
+                                YumaPixelPlayButton(
+                                    iconPainter = painterResource(id = R.drawable.play),
+                                    contentDescription = null,
+                                    size = 28.dp,
+                                    iconSize = 14.dp,
+                                    containerColor = MaterialTheme.colorScheme.primary,
+                                    standardShape = badgeShape,
+                                    cornerRadiusFactor = 0.6f,
+                                    maxCornerRadiusDp = 8f,
+                                    modifier = Modifier
+                                        .align(Alignment.BottomEnd)
+                                        .padding(8.dp),
+                                )
                             }
                             Spacer(modifier = Modifier.height(8.dp))
                             Text(
@@ -179,14 +199,14 @@ fun LazyListScope.recentlyPlayedSection(
                                 style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
-                                color = MaterialTheme.colorScheme.onBackground,
+                                color = MaterialTheme.colorScheme.onSurface,
                             )
                             Text(
                                 text = song.artists.joinToString(", ") { it.name },
                                 style = MaterialTheme.typography.bodySmall,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
-                                color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.6f),
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
                         }
                     }

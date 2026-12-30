@@ -92,6 +92,7 @@ import re.muwmix.yuma.constants.StopMusicOnTaskClearKey
 import re.muwmix.yuma.constants.WakelockKey
 import re.muwmix.yuma.db.MusicDatabase
 import re.muwmix.yuma.db.entities.FormatEntity
+import re.muwmix.yuma.db.entities.LyricsEntity
 import re.muwmix.yuma.db.entities.Song
 import re.muwmix.yuma.extensions.collect
 import re.muwmix.yuma.extensions.collectLatest
@@ -489,6 +490,8 @@ class MusicServiceLifecycle(
                     .first() == null
             ) {
                 val lyrics = delegate.lyricsHelper.getLyrics(mediaMetadata)
+                // Only LyricsHelper can distinguish confirmed misses from pending matches.
+                if (lyrics == LyricsEntity.LYRICS_NOT_FOUND) return@collectLatest
                 delegate.database.query {
                     insertLyricsIfAbsent(
                         id = mediaMetadata.id,

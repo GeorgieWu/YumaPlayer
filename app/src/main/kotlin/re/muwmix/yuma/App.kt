@@ -35,6 +35,7 @@ import re.muwmix.yuma.constants.*
 import re.muwmix.yuma.innertube.YouTube
 import re.muwmix.yuma.kugou.KuGou
 import re.muwmix.yuma.lastfm.LastFM
+import re.muwmix.yuma.lyrics.language.Romanizer
 import re.muwmix.yuma.spotify.Spotify
 import re.muwmix.yuma.spotify.SpotifyGraphqlClient
 import re.muwmix.yuma.spotify.SpotifyHashDiscovery
@@ -42,6 +43,7 @@ import re.muwmix.yuma.spotify.SpotifyHashRefresher
 import re.muwmix.yuma.spotify.sync.SpotifyTokenManager
 import re.muwmix.yuma.ui.player.CanvasArtworkPlaybackCache
 import re.muwmix.yuma.ui.screens.settings.graphics.DeviceGraphicsClassifier
+import re.muwmix.yuma.ui.theme.ArtworkPaletteRepository
 import re.muwmix.yuma.utils.PreferenceStore
 import re.muwmix.yuma.utils.ProxyAuth
 import re.muwmix.yuma.utils.SyncUtils
@@ -118,6 +120,13 @@ class App :
     override fun onTrimMemory(level: Int) {
         super.onTrimMemory(level)
         if (currentProcessName()?.endsWith(":crash") == true) return
+        ArtworkPaletteRepository.onTrimMemory(level)
+        when (level) {
+            TRIM_MEMORY_BACKGROUND,
+            TRIM_MEMORY_UI_HIDDEN,
+            TRIM_MEMORY_RUNNING_LOW,
+            -> Romanizer.releaseKuromoji()
+        }
         val memoryCache = SingletonImageLoader.get(this).memoryCache ?: return
         when (level) {
             TRIM_MEMORY_BACKGROUND -> memoryCache.clear()

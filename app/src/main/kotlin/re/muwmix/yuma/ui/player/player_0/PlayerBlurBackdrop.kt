@@ -5,6 +5,7 @@
 package re.muwmix.yuma.ui.player.player_0
 
 import android.graphics.Shader
+import android.os.Build
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
@@ -29,7 +30,7 @@ internal fun PlayerBlurBackdrop(
     carousel: SongCarousel?,
     targetUrl: String?,
     needsBlur: Boolean,
-    blurOverlayAlpha: Float,
+    blurOverlayAlphaProvider: () -> Float,
     modifier: Modifier = Modifier,
     playerGlassState: GlassState = rememberGlassState(),
 ) {
@@ -40,17 +41,27 @@ internal fun PlayerBlurBackdrop(
         needsBlur = needsBlur
     )
 
+    val currentConfig = LocalGlassConfig.current
+    val fixedConfig = remember(currentConfig) {
+        currentConfig.copy(blurStrengthPx = 55f, allowBlurInPixelMode = true)
+    }
+    val blurDisabled = fixedConfig.disableBlur
+
     Box(
         modifier = modifier
             .fillMaxSize()
             .graphicsLayer {
-                alpha = blurOverlayAlpha
+                alpha = blurOverlayAlphaProvider()
             }
     ) {
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .glassRoot(playerGlassState)
+                .glassRoot(
+                    state = playerGlassState,
+                    isActive = { blurOverlayAlphaProvider() > 0.005f },
+                    drawOnScreen = { blurDisabled || Build.VERSION.SDK_INT < Build.VERSION_CODES.S },
+                )
         ) {
             if (carousel != null && carousel.slots.isNotEmpty()) {
                 for (slot in carousel.slots) {
@@ -91,17 +102,14 @@ internal fun PlayerBlurBackdrop(
             }
         }
 
-        val currentConfig = LocalGlassConfig.current
-        val fixedConfig = remember(currentConfig) {
-            currentConfig.copy(blurStrengthPx = 55f)
-        }
         CompositionLocalProvider(LocalGlassConfig provides fixedConfig) {
             GlassPillBackground(
                 state = playerGlassState,
                 blurRadius = { 54f },
-                tint = Color.Black.copy(alpha = 0.35f),
+                tint = Color.Transparent,
                 tileMode = Shader.TileMode.CLAMP,
                 bleed = true,
+                obscured = { blurOverlayAlphaProvider() <= 0.005f },
                 modifier = Modifier.fillMaxSize(),
             )
         }

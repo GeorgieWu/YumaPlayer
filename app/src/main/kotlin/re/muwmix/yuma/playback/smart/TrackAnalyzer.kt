@@ -16,6 +16,7 @@ import dagger.hilt.components.SingletonComponent
 import java.io.File
 import java.util.concurrent.ConcurrentHashMap
 import kotlin.math.roundToLong
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
@@ -325,7 +326,7 @@ object TrackAnalyzer : AnalysisStore {
                             Timber.tag("TrackAnalyzer").d("Analysing $trackId, PLAYBACK")
                         }
 
-                        Timber.tag("BPM_DEBUG").e("STARTING C++ ANALYSIS: track=$trackId")
+                        Timber.tag("BPM_DEBUG").d("STARTING C++ ANALYSIS: track=$trackId")
 
                         analysisSemaphore.withPermit {
                             memoryCache[trackId]?.let { cached ->
@@ -355,7 +356,7 @@ object TrackAnalyzer : AnalysisStore {
                                 return@withPermit null
                             }
 
-                            Timber.tag("BPM_DEBUG").e("C++ RETURNED: track=$trackId, bpm=${headResult.bpm}, jsonLength=${headResult.rawJson.length}")
+                            Timber.tag("BPM_DEBUG").d("C++ RETURNED: track=$trackId, bpm=${headResult.bpm}, jsonLength=${headResult.rawJson.length}")
 
                             val durationMs = if (effectiveDurationSeconds != null && effectiveDurationSeconds > 0.0) {
                                 (effectiveDurationSeconds * 1000.0).roundToLong()
@@ -395,7 +396,7 @@ object TrackAnalyzer : AnalysisStore {
                                 finalResult
                             }
 
-                            Timber.tag("BPM_DEBUG").w("Track: $trackId, duration: $effectiveDurationSeconds, isFullDurationKnown: $isFullDurationKnown, json length: ${sanitizedResult.rawJson.length}, has beats: ${sanitizedResult.rawJson.contains("\"beats\"")}")
+                            Timber.tag("BPM_DEBUG").d("Track: $trackId, duration: $effectiveDurationSeconds, isFullDurationKnown: $isFullDurationKnown, json length: ${sanitizedResult.rawJson.length}, has beats: ${sanitizedResult.rawJson.contains("\"beats\"")}")
 
                             Timber.tag("TrackAnalyzer").d(
                                 "Analysed $trackId in ${System.currentTimeMillis() - startedMs}ms " +
@@ -418,6 +419,8 @@ object TrackAnalyzer : AnalysisStore {
 
                             sanitizedResult
                         }
+                    } catch (e: CancellationException) {
+                        throw e
                     } catch (e: Exception) {
                         Timber.tag("TrackAnalyzer").e(e, "Analysis crashed trackId=$trackId source=$source")
                         null

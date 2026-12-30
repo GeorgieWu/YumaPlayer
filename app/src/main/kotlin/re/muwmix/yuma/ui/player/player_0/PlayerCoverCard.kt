@@ -23,6 +23,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -30,6 +31,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
@@ -39,6 +41,8 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
@@ -48,10 +52,7 @@ import androidx.compose.ui.util.lerp
 import androidx.media3.ui.AspectRatioFrameLayout
 import coil3.compose.AsyncImagePainter
 import coil3.compose.rememberAsyncImagePainter
-import coil3.request.ImageRequest
 import coil3.request.crossfade
-import coil3.request.error
-import coil3.request.placeholder
 import kotlinx.coroutines.launch
 import re.muwmix.yuma.R
 import re.muwmix.yuma.ui.component.glass.glassRoot
@@ -83,12 +84,23 @@ fun PlayerCoverCard(
     videoOverlay: (@Composable () -> Unit)? = null,
 ) {
     val context = LocalContext.current
+    val coverMorphState = LocalCoverMorphState.current
     val shadowColor = MaterialTheme.colorScheme.scrim
     val surfaceColor: Color = MaterialTheme.colorScheme.surface
 
     val haptics = LocalYumaHaptics.current
     val coroutineScope = rememberCoroutineScope()
     val density = LocalDensity.current
+    val configuration = LocalConfiguration.current
+    val fallbackScreenWidthPx = with(density) { configuration.screenWidthDp.dp.roundToPx() }
+    var cardWidthPx by remember { mutableIntStateOf(0) }
+    val (targetWidthPx, targetHeightPx) = remember(cardWidthPx, fallbackScreenWidthPx, aspectRatio) {
+        computeCoverTargetSize(
+            widthPx = cardWidthPx,
+            fallbackScreenWidthPx = fallbackScreenWidthPx,
+            aspectRatio = aspectRatio,
+        )
+    }
 
     val offsetX = remember { Animatable(0f) }
     var accumulatedDragX by remember { mutableFloatStateOf(0f) }
@@ -108,19 +120,14 @@ fun PlayerCoverCard(
         }
     }
 
-    val request = remember(cleanUrl, holdOverCleanUrl) {
-        ImageRequest.Builder(context)
-            .data(cleanUrl)
-            .apply {
-                if (cleanUrl != null) {
-                    memoryCacheKey(cleanUrl)
-                    diskCacheKey(cleanUrl)
-                }
-                if (holdOverCleanUrl != null && holdOverCleanUrl != cleanUrl) {
-                    placeholderMemoryCacheKey(holdOverCleanUrl)
-                }
-            }
-            .build()
+    val request = remember(cleanUrl, holdOverCleanUrl, targetWidthPx, targetHeightPx) {
+        buildCoverImageRequest(
+            context = context,
+            url = cleanUrl,
+            targetWidthPx = targetWidthPx,
+            targetHeightPx = targetHeightPx,
+            holdOverUrl = holdOverCleanUrl,
+        )
     }
 
     val painter = rememberAsyncImagePainter(model = request)
@@ -148,7 +155,7 @@ fun PlayerCoverCard(
     LaunchedEffect(state, vibrantColor) {
         when (state) {
             is AsyncImagePainter.State.Success -> {
-                currentPainter = state.painter
+                currentPainter = (state as AsyncImagePainter.State.Success).painter
                 activeVibrantColor = vibrantColor
                 if (lastLoadedMediaId != mediaId) {
                     lastLoadedMediaId = mediaId
@@ -182,9 +189,14 @@ fun PlayerCoverCard(
     Box(
         modifier = modifier
             .aspectRatio(aspectRatio, matchHeightConstraintsFirst = true)
+            .onSizeChanged { cardWidthPx = it.width }
             .graphicsLayer {
                 val isDraggingCover = if (carousel != null) carousel.dragging else abs(offsetX.value) > 1f
-                shadowElevation = if (isDraggingCover) 6.dp.toPx() else 14.dp.toPx()
+                shadowElevation = when {
+                    coverMorphState?.isMorphActive() == true -> 0f
+                    isDraggingCover -> 6.dp.toPx()
+                    else -> 14.dp.toPx()
+                }
                 shape = shape24
                 clip = false
                 ambientShadowColor = shadowColor.copy(alpha = 0.5f)
@@ -268,40 +280,50 @@ fun PlayerCoverCard(
                 }
             )
             .clip(shape24)
-            .background(surfaceColor),
+            .drawBehind {
+                if (coverMorphState?.isMorphActive() != true) {
+                    drawRect(surfaceColor)
+                }
+            },
         contentAlignment = Alignment.Center
     ) {
         val placeholder = painterResource(id = placeholderResId)
 
+        val slotPlaceholderBg = MaterialTheme.colorScheme.surfaceVariant
         if (carousel != null && carousel.slots.isNotEmpty()) {
             for (slot in carousel.slots) {
                 key(slot.uid) {
                     val slotUrl = slot.artworkUri?.trim()?.takeIf(String::isNotBlank)
-                    var holdOverSlotUrl by remember { mutableStateOf(slotUrl) }
-                    LaunchedEffect(slotUrl) {
-                        if (slotUrl != null) {
-                            holdOverSlotUrl = slotUrl
-                        }
-                    }
-                    val slotRequest = remember(slotUrl, holdOverSlotUrl) {
-                        ImageRequest.Builder(context)
-                            .data(slotUrl)
-                            .placeholder(placeholderResId)
-                            .error(placeholderResId)
-                            .apply {
-                                if (slotUrl != null) {
-                                    memoryCacheKey(slotUrl)
-                                    diskCacheKey(slotUrl)
-                                }
-                                if (holdOverSlotUrl != null && holdOverSlotUrl != slotUrl) {
-                                    placeholderMemoryCacheKey(holdOverSlotUrl)
-                                }
-                            }
-                            .build()
-                    }
-                    val slotPainter = rememberAsyncImagePainter(model = slotRequest)
                     val isCurrent = slot.step == carousel.step
                     val isCanvasActive = isCurrent && canvasHostEnabled && canvasState.isCanvasEnabled && canvasState.artwork != null
+                    var isSlotCanvasReady by remember(mediaId, slot.uid) { mutableStateOf(false) }
+
+                    val slotRequest = remember(slotUrl, placeholderResId, targetWidthPx, targetHeightPx) {
+                        buildCoverImageRequest(
+                            context = context,
+                            url = slotUrl,
+                            targetWidthPx = targetWidthPx,
+                            targetHeightPx = targetHeightPx,
+                            placeholderResId = null,
+                            errorResId = placeholderResId,
+                        )
+                    }
+                    val slotPainter = rememberAsyncImagePainter(model = slotRequest)
+                    val slotPainterState by slotPainter.state.collectAsState()
+
+                    LaunchedEffect(isCanvasActive, isSlotCanvasReady) {
+                        if (!isCanvasActive && isSlotCanvasReady) {
+                            isSlotCanvasReady = false
+                        }
+                    }
+
+                    val displayPainter: Painter? = when {
+                        slotUrl == null -> placeholder
+                        slotPainterState is AsyncImagePainter.State.Error -> placeholder
+                        slotPainterState is AsyncImagePainter.State.Success ->
+                            (slotPainterState as AsyncImagePainter.State.Success).painter
+                        else -> null
+                    }
 
                     Box(
                         modifier = Modifier
@@ -312,15 +334,29 @@ fun PlayerCoverCard(
                                 alpha = (1f - abs(o) * 0.5f).coerceIn(0f, 1f)
                             }
                     ) {
-                        Image(
-                            painter = slotPainter,
-                            contentDescription = if (isCurrent) stringResource(R.string.album_art_large) else null,
-                            modifier = Modifier.fillMaxSize(),
-                            contentScale = ContentScale.Crop,
-                        )
+                        if (displayPainter != null) {
+                            Image(
+                                painter = displayPainter,
+                                contentDescription = if (isCurrent) stringResource(R.string.album_art_large) else null,
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .graphicsLayer {
+                                        alpha = if (coverMorphState?.isMorphActive() == true) 0f else 1f
+                                    },
+                                contentScale = ContentScale.Crop,
+                            )
+                        } else {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .graphicsLayer {
+                                        alpha = if (coverMorphState?.isMorphActive() == true) 0f else 1f
+                                    }
+                                    .background(slotPlaceholderBg),
+                            )
+                        }
 
                         if (isCanvasActive) {
-                            var isSlotCanvasReady by remember(mediaId, slot.uid) { mutableStateOf(false) }
                             CanvasArtworkPlayer(
                                 primaryUrl = canvasState.primaryUrl,
                                 fallbackUrl = canvasState.fallbackUrl,
@@ -337,6 +373,7 @@ fun PlayerCoverCard(
                                                         slot.step == carousel.step &&
                                                         (sharedCanvasController?.isVideoReady ?: isSlotCanvasReady)
                                                 },
+                                                drawOnScreen = { coverMorphState?.isMorphActive() != true },
                                             )
                                         } else {
                                             Modifier
@@ -364,7 +401,11 @@ fun PlayerCoverCard(
             Image(
                 painter = bgPainter,
                 contentDescription = null,
-                modifier = Modifier.fillMaxSize(),
+                modifier = Modifier
+                    .fillMaxSize()
+                    .graphicsLayer {
+                        alpha = if (coverMorphState?.isMorphActive() == true) 0f else 1f
+                    },
                 contentScale = ContentScale.Crop,
             )
 
@@ -375,7 +416,7 @@ fun PlayerCoverCard(
                     modifier = Modifier
                         .fillMaxSize()
                         .graphicsLayer {
-                            alpha = newArtAlpha.value
+                            alpha = if (coverMorphState?.isMorphActive() == true) 0f else newArtAlpha.value
                         },
                     contentScale = ContentScale.Crop,
                 )
@@ -398,6 +439,7 @@ fun PlayerCoverCard(
                                         isPlaying &&
                                             (sharedCanvasController?.isVideoReady ?: isLocalCanvasReady)
                                     },
+                                    drawOnScreen = { coverMorphState?.isMorphActive() != true },
                                 )
                             } else {
                                 Modifier

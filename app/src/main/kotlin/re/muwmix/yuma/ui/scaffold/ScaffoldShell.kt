@@ -16,7 +16,9 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.contentColorFor
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -36,11 +38,17 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.media3.common.PlaybackException
+import androidx.media3.common.Player
 import androidx.navigation.NavHostController
 import com.valentinilk.shimmer.LocalShimmerTheme
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.launch
 import re.muwmix.yuma.AnimationLevel
+import re.muwmix.yuma.R
 import re.muwmix.yuma.LocalAnimationLevel
 import re.muwmix.yuma.LocalAnimationsDisabled
 import re.muwmix.yuma.LocalBlurDisabled
@@ -52,6 +60,7 @@ import re.muwmix.yuma.SettingsLayout
 import re.muwmix.yuma.constants.CropThumbnailToSquareKey
 import re.muwmix.yuma.constants.DisableBlurKey
 import re.muwmix.yuma.constants.HomeBackgroundStyle
+import re.muwmix.yuma.constants.PixelMascotOverlayEnabledKey
 import re.muwmix.yuma.constants.SearchSource
 import re.muwmix.yuma.constants.SplashParticleTierCeilingKey
 import re.muwmix.yuma.constants.SplashParticleTierKey
@@ -76,8 +85,10 @@ import re.muwmix.yuma.ui.component.YumaPopupSheetHostState
 import re.muwmix.yuma.ui.component.glass.GlassConfig
 import re.muwmix.yuma.ui.component.glass.LocalGlassConfig
 import re.muwmix.yuma.ui.component.glass.LocalGlassState
-import re.muwmix.yuma.ui.screens.login.LOGIN_ROUTE
+import re.muwmix.yuma.ui.component.mascot.YumaGlobalMascotOverlay
+import re.muwmix.yuma.ui.component.mascot.YumaMascotDismissStore
 import re.muwmix.yuma.ui.component.sheet.yumaSheetBackdropRecession
+import re.muwmix.yuma.ui.screens.login.LOGIN_ROUTE
 import re.muwmix.yuma.ui.settings.SettingsDimensions
 import re.muwmix.yuma.utils.rememberEnumPreference
 import re.muwmix.yuma.utils.rememberPreference
@@ -105,6 +116,7 @@ import re.muwmix.yuma.ui.system.SystemBarController
 import re.muwmix.yuma.ui.system.rememberBarScrollVisibility
 import re.muwmix.yuma.ui.theme.LocalScrollCurveSpec
 import re.muwmix.yuma.ui.theme.LocalScrollCurveViewport
+import re.muwmix.yuma.ui.theme.LocalYumaDesignTokens
 import re.muwmix.yuma.ui.theme.ScrollCurveSpec
 import re.muwmix.yuma.ui.theme.rememberScrollCurveViewport
 import re.muwmix.yuma.ui.theme.scrollCurveViewport
@@ -244,6 +256,7 @@ fun ScaffoldShell(
         val (transitionBlur) = rememberPreference(TransitionBlurKey, true)
         val (swipeToSongEnabled) = rememberPreference(SwipeToSongKey, false)
         val (cropThumbnailToSquare) = rememberPreference(CropThumbnailToSquareKey, false)
+        val (pixelMascotOverlayEnabled) = rememberPreference(PixelMascotOverlayEnabledKey, defaultValue = true)
         val glassConfig = remember(disableBlur, appState.blurRadius, disableAnimations) {
             GlassConfig(
                 disableBlur = disableBlur,
@@ -257,6 +270,7 @@ fun ScaffoldShell(
         val scrollCurveSpec = remember(scrollCurveEnabled) { ScrollCurveSpec(enabled = scrollCurveEnabled) }
         val scrollCurveViewport = rememberScrollCurveViewport()
 
+        val tokens = LocalYumaDesignTokens.current
         CompositionLocalProvider(
             LocalYumaHaptics provides appState.yumaHaptics,
             LocalHapticFeedback provides appState.customHaptic,
@@ -267,7 +281,7 @@ fun ScaffoldShell(
             LocalSwipeToSong provides swipeToSongEnabled,
             LocalCropThumbnailToSquare provides cropThumbnailToSquare,
             LocalBlurDisabled provides (scaffoldGlassState.effectiveGlassState == null),
-            LocalTransitionBlurEnabled provides (transitionBlur && !disableBlur && !disableAnimations),
+            LocalTransitionBlurEnabled provides (transitionBlur && !disableBlur && !disableAnimations && !tokens.pixelCornersEnabled),
             LocalGlassConfig provides glassConfig,
             LocalMarqueeEnabled provides marqueeEnabled,
             LocalScrollCurveSpec provides scrollCurveSpec,
@@ -388,70 +402,37 @@ fun ScaffoldShell(
                             }
                         }
 
-                        val playerUiState by playerViewModel.uiState.collectAsStateWithLifecycle()
-                        val resolvedVideo = rememberResolvedTrackVideo(
-                            playerUiState,
-                            forceTrackEnabled = YouTubeVideoModeState.isFullscreen,
+                        // Note: scaffoldGlassState.effectiveGlassState is shared across
+                        // ScaffoldBody, PlayerOverlayHost, YumaPopupSheetHost, and YumaSnackbarPillHost,
+                        // so discard() is intentionally skipped here to avoid flashing overlays to foundationColor.
+                        PlayerOverlayScope(
+                            playerViewModel = playerViewModel,
+                            navController = navController,
+                            appState = appState,
+                            scaffoldGlassState = scaffoldGlassState,
+                            menuState = menuState,
+                            popupSheetHost = popupSheetHost,
+                            isPlayerSheetBackdropActive = isPlayerSheetBackdropActive,
+                            systemBarController = systemBarController,
+                            activity = activity,
+                            aodModeLaunchRequestCount = aodModeLaunchRequestCount,
+                            onResetAodLaunchRequestCount = onResetAodLaunchRequestCount,
+                            useDarkTheme = useDarkTheme,
+                            pureBlack = pureBlack,
+                            disableAnimations = disableAnimations,
+                            onExpansionFraction = onExpansionFraction,
+                            scrollVisibilityFactor = barScrollVisibility.scrollVisibilityFactor,
+                            modifier = Modifier.fillMaxSize(),
                         )
-                        CompositionLocalProvider(LocalResolvedTrackVideo provides resolvedVideo) {
-                            PlayerOverlayHost(
-                                modifier = Modifier
-                                    .fillMaxSize()
-                                    .yumaSheetBackdropRecession(
-                                        progressProvider = {
-                                            val menuProgress =
-                                                if (disableAnimations) 0f else menuState.progressProvider().coerceIn(0f, 1f)
-                                            val popupProgress =
-                                                if (disableAnimations) {
-                                                    0f
-                                                } else {
-                                                    (popupSheetHost.progressProvider?.invoke() ?: 0f).coerceIn(0f, 1f)
-                                                }
-                                            maxOf(menuProgress, popupProgress)
-                                        },
-                                        alphaProvider = { 1f },
-                                        enabled = !disableAnimations,
-                                        disableOffscreen = !isPlayerSheetBackdropActive,
-                                    ),
-                                navController = navController,
-                                sheetState = appState.playerBottomSheetState,
-                                shouldShowNav = appState.shouldShowNavigationBar,
-                                isYearInMusic = appState.isYearInMusicScreen,
-                                useRail = appState.useRail,
-                                glassState = scaffoldGlassState.effectiveGlassState,
-                                blurRadius = appState.blurRadius,
-                                pureBlack = pureBlack,
-                                playerViewModel = playerViewModel,
-                                blurNavBar = appState.blurNavBar,
-                                homeViewModel = appState.homeViewModel,
-                                systemBarController = systemBarController,
-                                window = activity.window,
-                                aodModeLaunchRequestCount = aodModeLaunchRequestCount,
-                                onResetAodLaunchRequestCount = onResetAodLaunchRequestCount,
-                                useDarkTheme = useDarkTheme,
-                                shouldShowHomeShuffleButton = appState.shouldShowHomeShuffleButton,
-                                navigationItems = appState.navigationItems,
-                                navBackStackEntry = appState.navBackStackEntry,
-                                handlePrimaryNavigationClick = appState.handlePrimaryNavigationClick,
-                                onSearchItemDoubleClick = {
-                                    appState.searchState.onSearchSourceChange(SearchSource.ONLINE)
-                                    appState.searchState.openSearch()
-                                },
-                                disableAnimations = disableAnimations,
-                                navVisibleHeight = appState.navVisibleHeight,
-                                floatingToolbarBottomPadding = appState.floatingToolbarBottomPadding,
-                                onExpansionFraction = onExpansionFraction,
-                                scrollVisibilityFactor = barScrollVisibility.scrollVisibilityFactor,
-                            )
 
-                            if (YouTubeVideoModeState.isFullscreen) {
-                                VideoModeOverlay(
-                                    playerViewModel = playerViewModel,
-                                    onExitFullscreen = { YouTubeVideoModeState.exitFullscreen() },
-                                    modifier = Modifier.fillMaxSize(),
-                                )
-                            }
-                        }
+                        MascotOverlayScope(
+                            playerViewModel = playerViewModel,
+                            playerConnection = playerConnection,
+                            pixelMascotOverlayEnabled = pixelMascotOverlayEnabled,
+                            appState = appState,
+                            snackbarHostState = snackbarHostState,
+                            modifier = Modifier.fillMaxSize(),
+                        )
 
                         CompositionLocalProvider(LocalGlassState provides scaffoldGlassState.effectiveGlassState) {
                             YumaPopupSheetHost(state = popupSheetHost, modifier = Modifier.fillMaxSize())
@@ -499,4 +480,136 @@ fun ScaffoldShell(
             }
         }
     }
+}
+
+@Composable
+private fun PlayerOverlayScope(
+    playerViewModel: PlayerViewModel,
+    navController: NavHostController,
+    appState: ScaffoldAppState,
+    scaffoldGlassState: ScaffoldGlassState,
+    menuState: MenuState,
+    popupSheetHost: YumaPopupSheetHostState,
+    isPlayerSheetBackdropActive: Boolean,
+    systemBarController: SystemBarController,
+    activity: ComponentActivity,
+    aodModeLaunchRequestCount: Int,
+    onResetAodLaunchRequestCount: () -> Unit,
+    useDarkTheme: Boolean,
+    pureBlack: Boolean,
+    disableAnimations: Boolean,
+    onExpansionFraction: (() -> Float) -> Unit,
+    scrollVisibilityFactor: Float,
+    modifier: Modifier = Modifier,
+) {
+    val trackVideoKey by playerViewModel.trackVideoKey.collectAsStateWithLifecycle()
+    val resolvedVideo = rememberResolvedTrackVideo(
+        key = trackVideoKey,
+        forceTrackEnabled = YouTubeVideoModeState.isFullscreen,
+    )
+    CompositionLocalProvider(LocalResolvedTrackVideo provides resolvedVideo) {
+        PlayerOverlayHost(
+            modifier = modifier
+                .yumaSheetBackdropRecession(
+                    progressProvider = {
+                        val menuProgress =
+                            if (disableAnimations) 0f else menuState.progressProvider().coerceIn(0f, 1f)
+                        val popupProgress =
+                            if (disableAnimations) {
+                                0f
+                            } else {
+                                (popupSheetHost.progressProvider?.invoke() ?: 0f).coerceIn(0f, 1f)
+                            }
+                        maxOf(menuProgress, popupProgress)
+                    },
+                    alphaProvider = { 1f },
+                    enabled = !disableAnimations,
+                    disableOffscreen = !isPlayerSheetBackdropActive,
+                ),
+            navController = navController,
+            sheetState = appState.playerBottomSheetState,
+            shouldShowNav = appState.shouldShowNavigationBar,
+            isYearInMusic = appState.isYearInMusicScreen,
+            useRail = appState.useRail,
+            glassState = scaffoldGlassState.effectiveGlassState,
+            blurRadius = appState.blurRadius,
+            pureBlack = pureBlack,
+            playerViewModel = playerViewModel,
+            blurNavBar = appState.blurNavBar,
+            homeViewModel = appState.homeViewModel,
+            systemBarController = systemBarController,
+            window = activity.window,
+            aodModeLaunchRequestCount = aodModeLaunchRequestCount,
+            onResetAodLaunchRequestCount = onResetAodLaunchRequestCount,
+            useDarkTheme = useDarkTheme,
+            shouldShowHomeShuffleButton = appState.shouldShowHomeShuffleButton,
+            navigationItems = appState.navigationItems,
+            navBackStackEntry = appState.navBackStackEntry,
+            handlePrimaryNavigationClick = appState.handlePrimaryNavigationClick,
+            onSearchItemDoubleClick = {
+                appState.searchState.onSearchSourceChange(SearchSource.ONLINE)
+                appState.searchState.openSearch()
+            },
+            disableAnimations = disableAnimations,
+            navVisibleHeight = appState.navVisibleHeight,
+            floatingToolbarBottomPadding = appState.floatingToolbarBottomPadding,
+            onExpansionFraction = onExpansionFraction,
+            scrollVisibilityFactor = scrollVisibilityFactor,
+        )
+
+        if (YouTubeVideoModeState.isFullscreen) {
+            VideoModeOverlay(
+                playerViewModel = playerViewModel,
+                onExitFullscreen = { YouTubeVideoModeState.exitFullscreen() },
+                modifier = Modifier.fillMaxSize(),
+            )
+        }
+    }
+}
+
+@Composable
+private fun MascotOverlayScope(
+    playerViewModel: PlayerViewModel,
+    playerConnection: PlayerConnection?,
+    pixelMascotOverlayEnabled: Boolean,
+    appState: ScaffoldAppState,
+    snackbarHostState: SnackbarHostState,
+    modifier: Modifier = Modifier,
+) {
+    val playerUiState by playerViewModel.uiState.collectAsStateWithLifecycle()
+    val pixelMascotHiddenToast = stringResource(R.string.pixel_mascot_hidden_toast)
+    val pixelMascotRestoreAction = stringResource(R.string.pixel_mascot_restore_action)
+    val emptyErrorFlow = remember { MutableStateFlow<PlaybackException?>(null) }
+    val idlePlaybackStateFlow = remember { MutableStateFlow(Player.STATE_IDLE) }
+    val falsePlayingFlow = remember { MutableStateFlow(false) }
+    val playerError by (playerConnection?.error ?: emptyErrorFlow).collectAsStateWithLifecycle()
+    val playerPlaybackState by (playerConnection?.playbackState ?: idlePlaybackStateFlow).collectAsStateWithLifecycle()
+    val playerIsPlaying by (playerConnection?.isPlaying ?: falsePlayingFlow).collectAsStateWithLifecycle()
+    val isMascotActuallyPlaying =
+        playerError == null &&
+            playerIsPlaying &&
+            playerPlaybackState != Player.STATE_IDLE &&
+            playerPlaybackState != Player.STATE_ENDED
+    YumaGlobalMascotOverlay(
+        isPlaying = isMascotActuallyPlaying,
+        isMixing = playerUiState.isMixing,
+        isFullscreenVideo = YouTubeVideoModeState.isFullscreen,
+        overlayEnabled = pixelMascotOverlayEnabled,
+        isLiked = playerUiState.isLiked,
+        currentTrackId = playerUiState.trackUrl.ifEmpty { null },
+        bottomClearanceDp = if (appState.shouldShowNavigationBar) appState.navVisibleHeight + 80.dp else 96.dp,
+        onDismissedForFiveMinutes = {
+            appState.coroutineScope.launch {
+                val result = snackbarHostState.showSnackbar(
+                    message = pixelMascotHiddenToast,
+                    actionLabel = pixelMascotRestoreAction,
+                    duration = SnackbarDuration.Short,
+                )
+                if (result == SnackbarResult.ActionPerformed) {
+                    YumaMascotDismissStore.restoreNow()
+                }
+            }
+        },
+        modifier = modifier,
+    )
 }

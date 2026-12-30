@@ -7,7 +7,6 @@
 package re.muwmix.yuma.ui.screens.library
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -22,7 +21,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -41,6 +39,14 @@ import re.muwmix.yuma.R
 import re.muwmix.yuma.db.entities.Artist
 import re.muwmix.yuma.ui.navigation.containerTransformSource
 import re.muwmix.yuma.ui.screens.library.MostPlayedAlbumUiState
+import re.muwmix.yuma.ui.settings.SettingsDimensions
+import re.muwmix.yuma.ui.theme.LocalAccentFontFamily
+import re.muwmix.yuma.ui.theme.LocalYumaDesignTokens
+import re.muwmix.yuma.ui.theme.rememberYumaArtistShape
+import re.muwmix.yuma.ui.theme.yumaClickable
+import re.muwmix.yuma.ui.theme.yumaCoverBorder
+import re.muwmix.yuma.ui.theme.yumaHardShadow
+import re.muwmix.yuma.ui.theme.yumaPixelClippedCover
 
 fun LazyListScope.spotlightSection(
     albumUiState: MostPlayedAlbumUiState,
@@ -67,37 +73,50 @@ fun LazyListScope.artistsRowSection(
 ) {
     if (artists.isNotEmpty()) {
         item(key = "your_artists") {
+            val tokens = LocalYumaDesignTokens.current
+            val artistShape = rememberYumaArtistShape(tokens)
             Column(modifier = Modifier.fillMaxWidth()) {
                 Row(
                     modifier =
                         Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = 24.dp, vertical = 8.dp),
+                            .padding(horizontal = tokens.sectionSpacingDp.dp, vertical = 8.dp),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Text(
                         text = stringResource(R.string.your_artists),
                         style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-                        color = MaterialTheme.colorScheme.onBackground,
+                        fontFamily = LocalAccentFontFamily.current,
+                        color = MaterialTheme.colorScheme.onSurface,
                     )
-                    Text(
-                        text = stringResource(R.string.see_all),
-                        style =
-                            MaterialTheme.typography.labelMedium.copy(
-                                fontWeight = FontWeight.SemiBold,
-                                color = MaterialTheme.colorScheme.primary,
-                            ),
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
                         modifier =
                             Modifier
-                                .clip(CircleShape)
-                                .clickable { onSeeAllArtists() }
+                                .yumaClickable { onSeeAllArtists() }
                                 .padding(horizontal = 8.dp, vertical = 4.dp),
-                    )
+                    ) {
+                        Text(
+                            text = stringResource(R.string.see_all),
+                            style =
+                                MaterialTheme.typography.labelMedium.copy(
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = MaterialTheme.colorScheme.primary,
+                                ),
+                        )
+                        Spacer(modifier = Modifier.width(4.dp))
+                        Icon(
+                            painter = painterResource(id = R.drawable.ic_arrow_right),
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = SettingsDimensions.RowChevronAlpha),
+                            modifier = Modifier.size(16.dp),
+                        )
+                    }
                 }
                 LazyRow(
-                    contentPadding = PaddingValues(horizontal = 24.dp),
-                    horizontalArrangement = Arrangement.spacedBy(16.dp),
+                    contentPadding = PaddingValues(horizontal = tokens.sectionSpacingDp.dp),
+                    horizontalArrangement = Arrangement.spacedBy(tokens.cardSpacingDp.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     modifier = Modifier.fillMaxWidth(),
                 ) {
@@ -111,7 +130,7 @@ fun LazyListScope.artistsRowSection(
                                         key = "artist-${artist.id}",
                                         coverUrl = artist.thumbnailUrl,
                                     )
-                                    .clickable {
+                                    .yumaClickable {
                                         onOpenArtist(item)
                                     },
                             horizontalAlignment = Alignment.CenterHorizontally,
@@ -123,7 +142,19 @@ fun LazyListScope.artistsRowSection(
                                 modifier =
                                     Modifier
                                         .size(72.dp)
-                                        .clip(CircleShape),
+                                        .yumaHardShadow(shape = artistShape, enabled = tokens.hardShadowEnabled)
+                                        .then(
+                                            if (tokens.pixelCornersEnabled) {
+                                                Modifier.yumaPixelClippedCover(
+                                                    cornerRadiusDp = tokens.artistCornerRadiusDp,
+                                                    tokens = tokens,
+                                                )
+                                            } else {
+                                                Modifier
+                                                    .clip(artistShape)
+                                                    .yumaCoverBorder(artistShape, tokens)
+                                            },
+                                        ),
                             )
                             Spacer(modifier = Modifier.height(8.dp))
                             Text(
@@ -132,7 +163,7 @@ fun LazyListScope.artistsRowSection(
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
                                 textAlign = TextAlign.Center,
-                                color = MaterialTheme.colorScheme.onBackground,
+                                color = MaterialTheme.colorScheme.onSurface,
                             )
                         }
                     }
@@ -142,7 +173,7 @@ fun LazyListScope.artistsRowSection(
                             modifier =
                                 Modifier
                                     .width(80.dp)
-                                    .clickable {
+                                    .yumaClickable {
                                         onSeeAllArtists()
                                     },
                             horizontalAlignment = Alignment.CenterHorizontally,
@@ -151,8 +182,22 @@ fun LazyListScope.artistsRowSection(
                                 modifier =
                                     Modifier
                                         .size(72.dp)
-                                        .clip(CircleShape)
-                                        .background(MaterialTheme.colorScheme.surfaceVariant),
+                                        .yumaHardShadow(shape = artistShape, enabled = tokens.hardShadowEnabled)
+                                        .then(
+                                            if (tokens.pixelCornersEnabled) {
+                                                Modifier
+                                                    .yumaPixelClippedCover(
+                                                        cornerRadiusDp = tokens.artistCornerRadiusDp,
+                                                        tokens = tokens,
+                                                    )
+                                                    .background(MaterialTheme.colorScheme.surfaceVariant)
+                                            } else {
+                                                Modifier
+                                                    .clip(artistShape)
+                                                    .background(MaterialTheme.colorScheme.surfaceVariant)
+                                                    .yumaCoverBorder(artistShape, tokens)
+                                            },
+                                        ),
                                 contentAlignment = Alignment.Center,
                             ) {
                                 Icon(
@@ -166,7 +211,7 @@ fun LazyListScope.artistsRowSection(
                             Text(
                                 text = stringResource(R.string.more_label),
                                 style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
-                                color = MaterialTheme.colorScheme.onBackground,
+                                color = MaterialTheme.colorScheme.onSurface,
                             )
                         }
                     }

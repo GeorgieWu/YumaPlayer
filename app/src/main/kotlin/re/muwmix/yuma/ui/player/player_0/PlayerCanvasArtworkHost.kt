@@ -7,10 +7,9 @@
 package re.muwmix.yuma.ui.player.player_0
 
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -29,7 +28,7 @@ internal val LocalCanvasPlaybackController = staticCompositionLocalOf<CanvasPlay
 internal fun PlayerCanvasArtworkHost(
     state: PlayerUiState,
     canvasState: PlayerCanvasState,
-    immersiveTransitionAlpha: Float,
+    immersiveTransitionAlphaProvider: () -> Float,
     lyricsFractionProvider: () -> Float,
     queueFractionProvider: () -> Float,
     modifier: Modifier = Modifier,
@@ -38,57 +37,57 @@ internal fun PlayerCanvasArtworkHost(
 ) {
     val sharedController = LocalCanvasPlaybackController.current
     val canvasGlassState = LocalCanvasGlassState.current
-    DisposableEffect(canvasGlassState) {
-        onDispose { canvasGlassState?.discard() }
-    }
+    val coverMorphState = LocalCoverMorphState.current
     val ambientColors = LocalAmbientColors.current
     val hasLiveBackdrop = state.isBlurBackgroundEnabled || state.isLiveBackgroundEnabled
     val canPlayCanvas by remember(
         state.isPlaying,
         state.isImmersiveEnabled,
         hasLiveBackdrop,
-        immersiveTransitionAlpha,
+        immersiveTransitionAlphaProvider,
         requireImmersive,
     ) {
         derivedStateOf {
             state.isPlaying &&
                 (hasLiveBackdrop ||
                     (lyricsFractionProvider() < 0.05f && queueFractionProvider() <= 0.80f)) &&
-                (!requireImmersive || (state.isImmersiveEnabled && (hasLiveBackdrop || immersiveTransitionAlpha > 0.05f)))
+                (!requireImmersive || (state.isImmersiveEnabled && (hasLiveBackdrop || immersiveTransitionAlphaProvider() > 0.05f)))
         }
     }
 
     if ((!requireImmersive || state.isImmersiveEnabled) && canvasState.isCanvasEnabled && canvasState.artwork != null) {
-        key(state.trackUrl) {
-            var isLocalVideoReady by remember { mutableStateOf(false) }
-            CanvasArtworkPlayer(
-                primaryUrl = canvasState.primaryUrl,
-                fallbackUrl = canvasState.fallbackUrl,
-                isPlaying = canPlayCanvas,
-                modifier = modifier.then(
-                    if (canvasGlassState != null) {
-                        Modifier.glassRoot(
-                            state = canvasGlassState,
-                            isActive = {
-                                canPlayCanvas && (sharedController?.isVideoReady ?: isLocalVideoReady)
-                            },
-                        )
-                    } else {
-                        Modifier
-                    }
-                ),
-                resizeMode = AspectRatioFrameLayout.RESIZE_MODE_ZOOM,
-                onReadyChange = { ready ->
-                    isLocalVideoReady = ready
-                    onReadyChange(ready)
-                },
-                externalController = sharedController,
-                onFrameColors = if (hasLiveBackdrop && state.isPlaying) {
-                    ambientColors?.let { it::live }
-                } else {
-                    null
-                },
-            )
+        var isLocalVideoReady by remember { mutableStateOf(false) }
+        LaunchedEffect(state.trackUrl, sharedController) {
+            isLocalVideoReady = false
         }
+        CanvasArtworkPlayer(
+            primaryUrl = canvasState.primaryUrl,
+            fallbackUrl = canvasState.fallbackUrl,
+            isPlaying = canPlayCanvas,
+            modifier = modifier.then(
+                if (canvasGlassState != null) {
+                    Modifier.glassRoot(
+                        state = canvasGlassState,
+                        isActive = {
+                            canPlayCanvas && (sharedController?.isVideoReady ?: isLocalVideoReady)
+                        },
+                        drawOnScreen = { coverMorphState?.isMorphActive() != true },
+                    )
+                } else {
+                    Modifier
+                }
+            ),
+            resizeMode = AspectRatioFrameLayout.RESIZE_MODE_ZOOM,
+            onReadyChange = { ready ->
+                isLocalVideoReady = ready
+                onReadyChange(ready)
+            },
+            externalController = sharedController,
+            onFrameColors = if (hasLiveBackdrop && state.isPlaying) {
+                ambientColors?.let { it::live }
+            } else {
+                null
+            },
+        )
     }
 }

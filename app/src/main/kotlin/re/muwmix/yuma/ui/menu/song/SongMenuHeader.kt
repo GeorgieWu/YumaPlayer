@@ -11,7 +11,6 @@ import android.content.Intent
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
@@ -26,7 +25,9 @@ import androidx.media3.exoplayer.offline.Download
 import androidx.media3.exoplayer.offline.DownloadRequest
 import androidx.media3.exoplayer.offline.DownloadService
 import re.muwmix.yuma.R
+import re.muwmix.yuma.ui.component.yumaFavoritePainter
 import re.muwmix.yuma.constants.LikeSource
+import re.muwmix.yuma.constants.SpotifySyncLikesKey
 import re.muwmix.yuma.db.MusicDatabase
 import re.muwmix.yuma.db.entities.Song
 import re.muwmix.yuma.download.FlacDownloader
@@ -37,9 +38,12 @@ import re.muwmix.yuma.ui.component.YumaIconButton
 import re.muwmix.yuma.ui.component.YumaTrackRow
 import re.muwmix.yuma.ui.menu.MenuSecondaryTileGrid
 import re.muwmix.yuma.ui.menu.MenuSecondaryTileItem
+import re.muwmix.yuma.ui.theme.LocalYumaDesignTokens
+import re.muwmix.yuma.ui.theme.rememberYumaCardShape
 import re.muwmix.yuma.ui.theme.yumaGlassCard
 import re.muwmix.yuma.utils.LikeSourceResolver
 import re.muwmix.yuma.utils.SyncUtils
+import re.muwmix.yuma.utils.rememberPreference
 import re.muwmix.yuma.utils.shareLocalAudio
 
 @Composable
@@ -50,10 +54,16 @@ internal fun SongMenuHeader(
     database: MusicDatabase,
     syncUtils: SyncUtils,
 ) {
+    val (syncSpotifyLikes) = rememberPreference(SpotifySyncLikesKey, false)
+    val tokens = LocalYumaDesignTokens.current
+    val headerShape = rememberYumaCardShape(
+        tokens = tokens,
+        radiusOverrideDp = (tokens.cornerRadiusDp * (28f / 16f)).coerceAtMost(32f),
+    )
     Box(
         modifier = Modifier
             .fillMaxWidth()
-            .yumaGlassCard(shape = RoundedCornerShape(28.dp)),
+            .yumaGlassCard(shape = headerShape),
     ) {
         YumaTrackRow(
             song = song,
@@ -62,7 +72,7 @@ internal fun SongMenuHeader(
             trailingContent = {
                 YumaIconButton(
                     onClick = {
-                        val s = song.song.localToggleLike(likeSource)
+                        val s = song.song.localToggleLike(likeSource, syncSpotifyLikes)
                         database.query {
                             update(s)
                         }
@@ -71,7 +81,7 @@ internal fun SongMenuHeader(
                     },
                 ) {
                     Icon(
-                        painter = painterResource(if (isLiked) R.drawable.favorite else R.drawable.favorite_border),
+                        painter = yumaFavoritePainter(isLiked = isLiked),
                         tint = if (isLiked) MaterialTheme.colorScheme.error else LocalContentColor.current,
                         contentDescription = null,
                     )

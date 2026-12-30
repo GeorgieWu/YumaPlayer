@@ -261,7 +261,9 @@ class PlayerEngineHolder(private val network: () -> Long? = { null }) {
                 PlaybackConstants.PRIMARY_MAX_BUFFER_MS,
                 PlaybackConstants.PRIMARY_BUFFER_FOR_PLAYBACK_MS,
                 PlaybackConstants.PRIMARY_BUFFER_FOR_PLAYBACK_AFTER_REBUFFER_MS,
-            ).setPrioritizeTimeOverSizeThresholds(true)
+            ).setTargetBufferBytes(PlaybackConstants.PRIMARY_TARGET_BUFFER_BYTES)
+            // Keep 2.5 s minimum headroom even past the cap on high-bitrate streams; 8 MB caps the rest.
+            .setPrioritizeTimeOverSizeThresholds(true)
             .build()
 
     fun createCrossfadeLoadControl(): DefaultLoadControl =
@@ -272,7 +274,9 @@ class PlayerEngineHolder(private val network: () -> Long? = { null }) {
                 PlaybackConstants.CROSSFADE_MAX_BUFFER_MS,
                 PlaybackConstants.CROSSFADE_MIN_BUFFER_BEFORE_START_MS.toInt(),
                 PlaybackConstants.CROSSFADE_MIN_BUFFER_BEFORE_START_MS.toInt(),
-            ).setPrioritizeTimeOverSizeThresholds(true)
+            ).setTargetBufferBytes(PlaybackConstants.CROSSFADE_TARGET_BUFFER_BYTES)
+            // Hard byte ceiling: 15 s of hi-res FLAC would overshoot 12 MB if time won over size.
+            .setPrioritizeTimeOverSizeThresholds(false)
             .build()
 
     fun createRenderersFactory(

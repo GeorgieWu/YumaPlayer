@@ -49,7 +49,6 @@ import androidx.compose.ui.semantics.contentType
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import re.muwmix.yuma.R
@@ -57,8 +56,10 @@ import re.muwmix.yuma.spotify.SpotifyAccountUiState
 import re.muwmix.yuma.spotify.SpotifyLoginStep
 import re.muwmix.yuma.ui.component.YumaPopupSheet
 import re.muwmix.yuma.ui.settings.SettingsDimensions
+import re.muwmix.yuma.ui.theme.LocalYumaDesignTokens
 import re.muwmix.yuma.ui.theme.yumaClickable
 import re.muwmix.yuma.ui.theme.yumaGlassCard
+import re.muwmix.yuma.ui.theme.yumaHardShadow
 
 @Composable
 fun SpotifyLoginFallback(
@@ -66,11 +67,21 @@ fun SpotifyLoginFallback(
     modifier: Modifier = Modifier,
     requiresRelogin: Boolean = false,
 ) {
+    val tokens = LocalYumaDesignTokens.current
+    val shadowPad = if (tokens.pixelCornersEnabled && tokens.hardShadowEnabled) 3.dp else 0.dp
+    val cardShape = RoundedCornerShape(SettingsDimensions.RadiusXL)
     Column(
         modifier =
             modifier
                 .fillMaxWidth()
-                .yumaGlassCard(shape = RoundedCornerShape(SettingsDimensions.RadiusXL))
+                .padding(end = shadowPad, bottom = shadowPad)
+                .yumaHardShadow(
+                    shape = cardShape,
+                    enabled = tokens.hardShadowEnabled,
+                    offsetX = 2.dp,
+                    offsetY = 2.dp,
+                )
+                .yumaGlassCard(shape = cardShape)
                 .padding(SettingsDimensions.SpaceXL),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center,
@@ -114,7 +125,6 @@ fun SpotifyLoginFallback(
 fun SpotifyLoginSheet(
     uiState: SpotifyAccountUiState,
     onLoginWithEmail: (email: String) -> Unit,
-    onLoginWithPassword: (usernameOrEmail: String, password: String) -> Unit,
     onSubmitOtpCode: (code: String) -> Unit,
     onCancelLogin: () -> Unit,
     onDismiss: () -> Unit,
@@ -151,7 +161,6 @@ fun SpotifyLoginSheet(
         SpotifyLoginFormContent(
             uiState = uiState,
             onLoginWithEmail = onLoginWithEmail,
-            onLoginWithPassword = onLoginWithPassword,
             onLoginWithGoogle = onLoginWithGoogle,
             onSubmitOtpCode = onSubmitOtpCode,
             onCancelLogin = onCancelLogin,
@@ -164,7 +173,6 @@ fun SpotifyLoginSheet(
 private fun SpotifyLoginFormContent(
     uiState: SpotifyAccountUiState,
     onLoginWithEmail: (email: String) -> Unit,
-    onLoginWithPassword: (usernameOrEmail: String, password: String) -> Unit,
     onLoginWithGoogle: (authCode: String?, idToken: String?) -> Unit,
     onSubmitOtpCode: (code: String) -> Unit,
     onCancelLogin: () -> Unit,
@@ -173,8 +181,6 @@ private fun SpotifyLoginFormContent(
     val focusManager = LocalFocusManager.current
     val autofillManager = LocalAutofillManager.current
     var identifier by rememberSaveable { mutableStateOf("") }
-    var password by rememberSaveable { mutableStateOf("") }
-    var passwordMode by rememberSaveable { mutableStateOf(false) }
     var otpCode by rememberSaveable { mutableStateOf("") }
     var showGoogleSignIn by rememberSaveable { mutableStateOf(false) }
 
@@ -290,13 +296,7 @@ private fun SpotifyLoginFormContent(
                 YumaTextField(
                     value = identifier,
                     onValueChange = { identifier = it },
-                    label = {
-                        Text(
-                            stringResource(
-                                if (passwordMode) R.string.spotify_login_user_label else R.string.spotify_login_email_label,
-                            ),
-                        )
-                    },
+                    label = { Text(stringResource(R.string.spotify_login_email_label)) },
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email),
                     enabled = !isWorking,
                     singleLine = true,
@@ -304,41 +304,20 @@ private fun SpotifyLoginFormContent(
                         Modifier
                             .fillMaxWidth()
                             .semantics {
-                                contentType = ContentType.Username + ContentType.EmailAddress
+                                contentType = ContentType.EmailAddress
                             },
                 )
 
-                if (passwordMode) {
-                    YumaTextField(
-                        value = password,
-                        onValueChange = { password = it },
-                        label = { Text(stringResource(R.string.spotify_login_password_label)) },
-                        visualTransformation = PasswordVisualTransformation(),
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
-                        enabled = !isWorking,
-                        singleLine = true,
-                        modifier =
-                            Modifier
-                                .fillMaxWidth()
-                                .semantics {
-                                    contentType = ContentType.Password
-                                },
-                    )
-                }
+                val canSubmit = !isWorking && identifier.isNotBlank()
 
                 YumaButton(
                     onClick = {
-                        if (!passwordMode) autofillManager?.cancel()
+                        autofillManager?.cancel()
                         focusManager.clearFocus()
-                        if (passwordMode) {
-                            onLoginWithPassword(identifier.trim(), password)
-                        } else {
-                            onLoginWithEmail(identifier.trim())
-                        }
-                        password = ""
+                        onLoginWithEmail(identifier.trim())
                     },
                     variant = YumaButtonVariant.Primary,
-                    enabled = !isWorking && identifier.isNotBlank() && (!passwordMode || password.isNotEmpty()),
+                    enabled = canSubmit,
                     modifier = Modifier.fillMaxWidth(),
                     shape = RoundedCornerShape(SettingsDimensions.RadiusL),
                 ) {
@@ -351,11 +330,7 @@ private fun SpotifyLoginFormContent(
                         Spacer(modifier = Modifier.size(SettingsDimensions.SpaceS))
                         Text(stringResource(R.string.spotify_login_connecting))
                     } else {
-                        Text(
-                            stringResource(
-                                if (passwordMode) R.string.spotify_login_with_password else R.string.spotify_login_send_code,
-                            ),
-                        )
+                        Text(stringResource(R.string.spotify_login_send_code))
                     }
                 }
 
@@ -375,23 +350,9 @@ private fun SpotifyLoginFormContent(
 
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
+                    horizontalArrangement = Arrangement.End,
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    TextButton(
-                        onClick = {
-                            passwordMode = !passwordMode
-                            password = ""
-                        },
-                        enabled = !isWorking,
-                    ) {
-                        Text(
-                            stringResource(
-                                if (passwordMode) R.string.spotify_login_use_code else R.string.spotify_login_use_password,
-                            ),
-                        )
-                    }
-
                     TextButton(
                         onClick = {
                             if (isWorking) onCancelLogin() else onDismiss()

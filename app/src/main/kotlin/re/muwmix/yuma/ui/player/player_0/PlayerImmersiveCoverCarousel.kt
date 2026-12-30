@@ -44,15 +44,16 @@ import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import coil3.compose.rememberAsyncImagePainter
-import coil3.request.ImageRequest
 import kotlinx.coroutines.delay
 import kotlin.math.abs
+import kotlin.math.roundToInt
 import re.muwmix.yuma.R
 import re.muwmix.yuma.playback.video.YouTubeVideoModeState
 import re.muwmix.yuma.playback.video.YouTubeVideoSessions
@@ -71,7 +72,7 @@ internal fun PlayerImmersiveCoverCarousel(
     carousel: SongCarousel,
     state: PlayerUiState,
     canvasState: PlayerCanvasState,
-    immersiveTransitionAlpha: Float,
+    immersiveTransitionAlphaProvider: () -> Float,
     queueArtworkFade: Float,
     isCanvasActive: Boolean,
     expansionFractionProvider: () -> Float = { 1f },
@@ -89,17 +90,41 @@ internal fun PlayerImmersiveCoverCarousel(
     val canvasGlassState = LocalCanvasGlassState.current
     val autoCap = remember(context) { YouTubeVideoModeState.computeAutoCap(context) }
 
+    val configuration = LocalConfiguration.current
+    val fallbackScreenWidthPx = with(density) { configuration.screenWidthDp.dp.roundToPx() }
     var isCanvasReady by remember(state.trackUrl) { mutableStateOf(false) }
     var artworkWidthPx by remember { mutableFloatStateOf(0f) }
+    val measuredWidthPx = artworkWidthPx.roundToInt()
+    val (targetWidthPx, targetHeightPx) = remember(measuredWidthPx, fallbackScreenWidthPx) {
+        computeCoverTargetSize(
+            widthPx = measuredWidthPx,
+            fallbackScreenWidthPx = fallbackScreenWidthPx,
+            aspectRatio = ImmersiveCoverAspectRatio,
+        )
+    }
+
+    PrefetchAlbumNeighbors(
+        carousel = carousel,
+        widthPx = measuredWidthPx,
+        aspectRatio = ImmersiveCoverAspectRatio,
+    )
 
     val currentIsLyricsVisible by rememberUpdatedState(state.isLyricsVisible)
+    val currentIsImmersiveEnabled by rememberUpdatedState(state.isImmersiveEnabled)
     val isOverlayVisible by remember(lyricsFractionProvider) {
         derivedStateOf { currentIsLyricsVisible || lyricsFractionProvider() > 0.5f }
     }
-    val isImmersiveSwipeEnabled = state.isImmersiveEnabled &&
-        !state.isLyricsVisible &&
-        lyricsFractionProvider() < 0.05f &&
-        queueFractionProvider() < 0.05f
+    val isImmersiveSwipeEnabled by remember(lyricsFractionProvider, queueFractionProvider) {
+        derivedStateOf {
+            currentIsImmersiveEnabled &&
+                !currentIsLyricsVisible &&
+                lyricsFractionProvider() < 0.05f &&
+                queueFractionProvider() < 0.05f
+        }
+    }
+    val combinedArtworkFadeProvider = remember(immersiveTransitionAlphaProvider, queueArtworkFade) {
+        { immersiveTransitionAlphaProvider() * queueArtworkFade }
+    }
 
     val omv = resolvedVideo?.omv
     val streams = resolvedVideo?.streams
@@ -139,94 +164,92 @@ internal fun PlayerImmersiveCoverCarousel(
                         holdOverUrl = slotUrl
                     }
                 }
-                val slotRequest = remember(slotUrl, holdOverUrl) {
-                    ImageRequest.Builder(context)
-                        .data(slotUrl)
-                        .apply {
-                            if (slotUrl != null) {
-                                memoryCacheKey(slotUrl)
-                                diskCacheKey(slotUrl)
-                            }
-                            if (holdOverUrl != null && holdOverUrl != slotUrl) {
-                                placeholderMemoryCacheKey(holdOverUrl)
-                            }
-                        }
-                        .build()
+                val slotRequest = remember(slotUrl, holdOverUrl, targetWidthPx, targetHeightPx) {
+                    buildCoverImageRequest(
+                        context = context,
+                        url = slotUrl,
+                        targetWidthPx = targetWidthPx,
+                        targetHeightPx = targetHeightPx,
+                        holdOverUrl = holdOverUrl,
+                    )
                 }
                 val slotPainter = rememberAsyncImagePainter(model = slotRequest)
                 val isCurrent = slot.step == carousel.step
                 val isVideoActive = isCurrent && isCurrentVideoActive
                 val isVideoReady = isVideoActive && hasValidVideoFrame
-
-                if (!(isCurrent && ((isCanvasActive && isCanvasReady) || isVideoReady))) {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .graphicsLayer {
-                                val o = carousel.offsetOf(slot)
-                                val hideForMorph = isCurrent && state.isImmersiveEnabled && (coverMorphState?.isMorphActive() == true)
-                                alpha = if (abs(o) >= 1f || hideForMorph) 0f else immersiveTransitionAlpha * queueArtworkFade
-                                translationX = o * size.width
-                                clip = true
-                            }
-                            .artworkBottomFade(immersiveTransitionAlpha * queueArtworkFade)
-                    ) {
-                        Image(
-                            painter = slotPainter,
-                            contentDescription = null,
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .graphicsLayer {
-                                    val o = carousel.offsetOf(slot)
-                                    translationX = -o * size.width * CoverParallax
-                                },
-                            contentScale = ContentScale.Crop,
-                            alignment = Alignment.TopCenter
-                        )
-                    }
+                val videoAlphaState = animateFloatAsState(
+                    targetValue = if (isVideoReady) 1f else 0f,
+                    animationSpec = tween(durationMillis = 350),
+                    label = "CarouselVideoFade",
+                )
+                val isVideoFullyVisible by remember(isVideoReady) {
+                    derivedStateOf { isVideoReady && videoAlphaState.value >= 0.999f }
                 }
-                if (isVideoActive && omv != null && streams != null) {
-                    val videoAlpha by animateFloatAsState(
-                        targetValue = if (hasValidVideoFrame) 1f else 0f,
-                        animationSpec = tween(durationMillis = 350),
-                        label = "CarouselVideoFade",
-                    )
+                val hideCoverBehindLiveMedia = isCurrent && (
+                    (isCanvasActive && isCanvasReady) || isVideoFullyVisible
+                )
+
+                val showCover = !hideCoverBehindLiveMedia
+                val showVideo = isVideoActive && omv != null && streams != null
+                if (showCover || showVideo) {
                     Box(
                         modifier = Modifier
                             .fillMaxSize()
                             .graphicsLayer {
                                 val o = carousel.offsetOf(slot)
-                                alpha = if (abs(o) >= 1f) 0f else videoAlpha * immersiveTransitionAlpha * queueArtworkFade
+                                alpha = if (abs(o) >= 1f) 0f else combinedArtworkFadeProvider()
                                 translationX = o * size.width
                                 clip = true
                             }
-                            .artworkBottomFade(immersiveTransitionAlpha * queueArtworkFade)
+                            .artworkBottomFade(combinedArtworkFadeProvider)
                     ) {
-                        YouTubeVideoSurface(
-                            videoId = omv.targetVideoId,
-                            streams = streams,
-                            positionMap = omv.positionMap,
-                            lyricsOffsetMs = state.lyricsSyncOffset.toLong(),
-                            isPlaying = state.isPlaying,
-                            isOverlayVisible = isOverlayVisible,
-                            slideOffset = expansionFractionProvider,
-                            queueFractionProvider = queueFractionProvider,
-                            lyricsFractionProvider = lyricsFractionProvider,
-                            autoCap = autoCap,
-                            liveBackgroundEnabled = state.isBlurBackgroundEnabled || state.isLiveBackgroundEnabled,
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .then(
-                                    if (canvasGlassState != null) {
-                                        Modifier.glassRoot(
-                                            state = canvasGlassState,
-                                            isActive = { isCurrent && state.isImmersiveEnabled && hasValidVideoFrame },
-                                        )
-                                    } else {
-                                        Modifier
+                        if (showCover) {
+                            Image(
+                                painter = slotPainter,
+                                contentDescription = null,
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .graphicsLayer {
+                                        val o = carousel.offsetOf(slot)
+                                        val hideForMorph = isCurrent && state.isImmersiveEnabled && (coverMorphState?.isMorphActive() == true)
+                                        alpha = if (hideForMorph) 0f else 1f
+                                        translationX = -o * size.width * CoverParallax
+                                    },
+                                contentScale = ContentScale.Crop,
+                                alignment = Alignment.TopCenter
+                            )
+                        }
+                        if (showVideo) {
+                            YouTubeVideoSurface(
+                                videoId = omv.targetVideoId,
+                                streams = streams,
+                                positionMap = omv.positionMap,
+                                lyricsOffsetMs = state.lyricsSyncOffset.toLong(),
+                                isPlaying = state.isPlaying,
+                                isOverlayVisible = isOverlayVisible,
+                                slideOffset = expansionFractionProvider,
+                                queueFractionProvider = queueFractionProvider,
+                                lyricsFractionProvider = lyricsFractionProvider,
+                                autoCap = autoCap,
+                                liveBackgroundEnabled = state.isBlurBackgroundEnabled || state.isLiveBackgroundEnabled,
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .graphicsLayer {
+                                        alpha = videoAlphaState.value
                                     }
-                                ),
-                        )
+                                    .then(
+                                        if (canvasGlassState != null) {
+                                            Modifier.glassRoot(
+                                                state = canvasGlassState,
+                                                isActive = { isCurrent && state.isImmersiveEnabled && hasValidVideoFrame },
+                                                drawOnScreen = { coverMorphState?.isMorphActive() != true },
+                                            )
+                                        } else {
+                                            Modifier
+                                        }
+                                    ),
+                            )
+                        }
                     }
                 }
             }
@@ -238,18 +261,16 @@ internal fun PlayerImmersiveCoverCarousel(
                     .fillMaxSize()
                     .graphicsLayer {
                         val o = carousel.playingOffset
-                        val f = expansionFractionProvider().coerceIn(0f, 1f)
-                        val canvasFade = ((f - 0.65f) / 0.35f).coerceIn(0f, 1f)
-                        alpha = if (abs(o) >= 1f) 0f else (1f - abs(o)).coerceIn(0f, 1f) * canvasFade
+                        alpha = if (abs(o) >= 1f) 0f else (1f - abs(o)).coerceIn(0f, 1f)
                         translationX = o * size.width
                         clip = true
                     }
-                    .artworkBottomFade(immersiveTransitionAlpha * queueArtworkFade)
+                    .artworkBottomFade(combinedArtworkFadeProvider)
             ) {
                 PlayerCanvasArtworkHost(
                     state = state,
                     canvasState = canvasState,
-                    immersiveTransitionAlpha = immersiveTransitionAlpha * queueArtworkFade,
+                    immersiveTransitionAlphaProvider = combinedArtworkFadeProvider,
                     lyricsFractionProvider = lyricsFractionProvider,
                     queueFractionProvider = queueFractionProvider,
                     onReadyChange = { isCanvasReady = it },

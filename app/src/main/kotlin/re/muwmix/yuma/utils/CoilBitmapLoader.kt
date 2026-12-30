@@ -10,15 +10,16 @@ import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.net.Uri
-import androidx.core.graphics.createBitmap
 import androidx.media3.common.util.BitmapLoader
 import coil3.imageLoader
+import coil3.request.CachePolicy
 import coil3.request.ErrorResult
 import coil3.request.ImageRequest
 import coil3.request.SuccessResult
 import coil3.request.allowHardware
 import coil3.toBitmap
 import com.google.common.util.concurrent.ListenableFuture
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.guava.future
@@ -37,14 +38,13 @@ class CoilBitmapLoader(
                     throw IllegalArgumentException("Empty image data")
                 }
 
-                BitmapFactory.decodeByteArray(data, 0, data.size)?.also { bitmap ->
-                    return@future bitmap
-                }
-
-                throw IllegalStateException("Could not decode image data")
+                BitmapFactory.decodeByteArray(data, 0, data.size)
+                    ?: throw IllegalStateException("Could not decode image data")
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
                 reportException(e)
-                return@future createBitmap(64, 64)
+                throw e
             }
         }
 
@@ -57,28 +57,30 @@ class CoilBitmapLoader(
                         .data(uri)
                         .allowHardware(false)
                         .size(1080, 1080)
-                        .memoryCacheKey("notification:$uri")
+                        .memoryCachePolicy(CachePolicy.DISABLED)
+                        .apply {
+                            if (uri.scheme == "http" || uri.scheme == "https") {
+                                diskCacheKey(uri.toString())
+                            }
+                        }
                         .build()
 
-                val result = context.imageLoader.execute(request)
-
-                when (result) {
+                when (val result = context.imageLoader.execute(request)) {
                     is SuccessResult -> {
-                        try {
-                            return@future result.image.toBitmap().copy(Bitmap.Config.ARGB_8888, false)
-                        } catch (e: Exception) {
-                            reportException(e)
+                        val bitmap = result.image.toBitmap()
+                        if (bitmap.config == Bitmap.Config.ARGB_8888 && !bitmap.isMutable) {
+                            bitmap
+                        } else {
+                            bitmap.copy(Bitmap.Config.ARGB_8888, false)
                         }
                     }
-
-                    is ErrorResult -> {
-                        reportException(result.throwable)
-                    }
+                    is ErrorResult -> throw result.throwable
                 }
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
                 reportException(e)
+                throw e
             }
-
-            createBitmap(1, 1)
         }
 }

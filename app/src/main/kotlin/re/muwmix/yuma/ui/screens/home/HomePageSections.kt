@@ -22,11 +22,13 @@ import androidx.compose.foundation.lazy.LazyListPrefetchStrategy
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
+import re.muwmix.yuma.ui.theme.LocalYumaDesignTokens
 import re.muwmix.yuma.ui.theme.YdsInsets
+import re.muwmix.yuma.ui.theme.rememberYumaArtistShape
+import re.muwmix.yuma.ui.theme.rememberYumaCardShape
+import re.muwmix.yuma.ui.theme.yumaPixelClippedCover
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
@@ -41,7 +43,10 @@ import coil3.size.Scale
 import kotlinx.coroutines.CoroutineScope
 import re.muwmix.yuma.constants.ListThumbnailSize
 import re.muwmix.yuma.constants.YumaThumbnailCornerRadius
+import re.muwmix.yuma.innertube.models.AlbumItem
 import re.muwmix.yuma.innertube.models.BrowseEndpoint
+import re.muwmix.yuma.innertube.models.PlaylistItem
+import re.muwmix.yuma.innertube.models.SongItem
 import re.muwmix.yuma.innertube.pages.HomePage
 import re.muwmix.yuma.models.MediaMetadata
 import re.muwmix.yuma.playback.PlayerConnection
@@ -65,6 +70,7 @@ fun HomePageSectionContent(
     scope: CoroutineScope,
     modifier: Modifier = Modifier,
     revealSeenState: RevealSeenState = rememberRevealSeenState(),
+    sectionIndex: Int = 0,
 ) {
     if (section.featuredCards.isNotEmpty()) {
         CommunityPlaylistSection(
@@ -80,6 +86,43 @@ fun HomePageSectionContent(
                     revealSeenState = revealSeenState,
                 ),
             modifier = modifier,
+        )
+        return
+    }
+
+    val previewItems = remember(section.items) { section.items.take(8) }
+    val isMostlySongs = previewItems.isNotEmpty() && previewItems.count { it is SongItem } > previewItems.size / 2
+    val hasCollectionItems = previewItems.any { it is AlbumItem || it is PlaylistItem }
+    val slot = sectionIndex % 3
+    val sectionKey = section.endpoint?.browseId ?: section.title
+
+    if (slot == 1 && isMostlySongs) {
+        val songs = remember(section.items) { section.items.filterIsInstance<SongItem>() }
+        HomeCompactRemoteSongList(
+            songs = songs,
+            mediaMetadata = mediaMetadata,
+            isPlaying = isPlaying,
+            navController = navController,
+            playerConnection = playerConnection,
+            menuState = menuState,
+            modifier = modifier,
+            revealSeenState = revealSeenState,
+            revealKeyPrefix = "remote_songs_$sectionKey",
+        )
+        return
+    }
+    if (slot == 2 && hasCollectionItems) {
+        HomeCompactYouTubeGrid(
+            items = section.items,
+            mediaMetadata = mediaMetadata,
+            isPlaying = isPlaying,
+            navController = navController,
+            playerConnection = playerConnection,
+            menuState = menuState,
+            scope = scope,
+            modifier = modifier,
+            revealSeenState = revealSeenState,
+            revealKeyPrefix = "remote_grid_$sectionKey",
         )
         return
     }
@@ -144,6 +187,12 @@ fun HomePageSectionTitle(
     navController: NavController,
     modifier: Modifier = Modifier,
 ) {
+    val tokens = LocalYumaDesignTokens.current
+    val artistShape = rememberYumaArtistShape(tokens)
+    val thumbnailShape = rememberYumaCardShape(
+        tokens = tokens,
+        radiusOverrideDp = (tokens.cornerRadiusDp * 0.75f).coerceAtMost(32f),
+    )
     HomeSectionHeader(
         title = section.title,
         label = section.label,
@@ -152,9 +201,9 @@ fun HomePageSectionTitle(
                 {
                     val shape =
                         if (section.endpoint?.isArtistEndpoint == true) {
-                            CircleShape
+                            artistShape
                         } else {
-                            RoundedCornerShape(YumaThumbnailCornerRadius)
+                            thumbnailShape
                         }
                     val context = LocalContext.current
                     val thumbSizePx = with(LocalDensity.current) { ListThumbnailSize.roundToPx().coerceAtLeast(1) }
@@ -166,6 +215,7 @@ fun HomePageSectionTitle(
                             .crossfade(true)
                             .build()
                     }
+                    val isArtistEndpoint = section.endpoint?.isArtistEndpoint == true
                     AsyncImage(
                         model = imageRequest,
                         contentDescription = null,
@@ -173,7 +223,20 @@ fun HomePageSectionTitle(
                         modifier =
                             Modifier
                                 .size(ListThumbnailSize)
-                                .clip(shape),
+                                .then(
+                                    if (tokens.pixelCornersEnabled) {
+                                        Modifier.yumaPixelClippedCover(
+                                            cornerRadiusDp = if (isArtistEndpoint) {
+                                                tokens.artistCornerRadiusDp
+                                            } else {
+                                                (tokens.cornerRadiusDp * 0.75f).coerceAtMost(32f)
+                                            },
+                                            tokens = tokens,
+                                        )
+                                    } else {
+                                        Modifier.clip(shape)
+                                    },
+                                ),
                     )
                 }
             },

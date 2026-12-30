@@ -13,7 +13,7 @@ If a rule conflicts with an implementation, the rule takes precedence.
 - **No Shortcuts or Placeholders:** Never use `TODO`, `FIXME`, mock code, or temporary hacks as a final solution.
 - **Single Source of Truth:** Every state or piece of data must have one unambiguous owner (StateFlow, Repository cache, or MediaSession).
 - **Single Responsibility:** Classes, functions, and modules must have one clear responsibility.
-- **Root Cause First:** Fix the underlying cause of an issue instead of introducing workarounds.
+- **Root Cause First (No Rushed Band-Aids):** Fix the underlying cause of an issue instead of introducing quick patches, workarounds, or symptom-level band-aids. If a defect requires an architectural fix, design and implement it from the root cause up (using device logs when needed), even if it takes longer.
 - **No Duplicate Implementations:** Reuse existing abstractions, helpers, and components before creating new ones.
 - **Fail Gracefully:** Errors must be mapped to structured UI states (`Error`), never swallowed silently or causing unhandled crashes.
 - **File Length Limit:** Production source files should generally target under 250 lines. Large or multi-responsibility files must be decomposed into SRP-compliant subcomponents, coordinators, and state holders without compromising architecture (see §1.1 for split vs cohesion criteria).
@@ -93,6 +93,7 @@ If a rule conflicts with an implementation, the rule takes precedence.
 - **Keep Specs Updated:** Update documentation whenever architecture, APIs, workflows, or design rules change.
 - **No Hidden Conventions:** Do not introduce undocumented conventions.
 - **Centralized Decisions:** Long-term project decisions belong in `docs/`, not in pull request discussions or commit messages.
+- **Doc Hygiene (Keep Entry Docs Lean):** Keep overview and onboarding docs concise with short pointers; place detailed rules, thresholds, and examples in topic docs under `docs/` and avoid duplicating rules across files.
 
 ---
 
@@ -179,3 +180,35 @@ If a rule conflicts with an implementation, the rule takes precedence.
 - **Adaptive Coil RAM Profile:** Scale image memory cache ratio by `memoryClass` / `isLowRamDevice` (`0.08–0.15`, within `§10` `<= 0.30` ceiling), enable `allowRgb565(true)`, and initialize `diskCache` lazily.
 - **Unified `durationScale` & Clock Suspension:** Compose animations and custom frame loops (`withFrameNanos`, tickers) must respect system `ANIMATOR_DURATION_SCALE` (target `WindowRecomposer` `durationScale`) and stop completely when paused or off-screen.
 - **Quantization & Pre-Allocation of Expensive Objects:** Quantize `RenderEffect` blur radii into buckets (`0.5 / 1 / 2 / 4 px`), cache `RuntimeShader` instances per surface, and pre-allocate or cache animated `RoundedCornerShape` instances instead of allocating per frame.
+
+---
+
+## 12. Performance & Architecture Guardrails (YumaPlayer)
+
+### 1. Memory, Assets & Buffers
+- **Large `nodpi` Sprites & Assets:** Do not preload all PNGs via `remember { mapOf(...) }` as `ARGB_8888`. Decode lazily with `inSampleSize` sized to the slot's actual `dp * density` behind a bounded LRU cache (e.g. `YumaGlobalMascotOverlay.kt`: ~`46 MiB -> 1.4-6.6 MiB`).
+- **ExoPlayer `DefaultLoadControl`:** Always set `setTargetBufferBytes(...)` explicitly for both primary and crossfade players (guideline: `8 MB` / `12 MB`); do not rely on default time limits without a byte cap.
+- **Heavy Dictionaries & Caches (`kuromoji`):** Release in `App.onTrimMemory` on `TRIM_MEMORY_UI_HIDDEN`, `TRIM_MEMORY_BACKGROUND`, and low-RAM signals, before any early return on `memoryCache ?: return`.
+- **Notification & `MediaSession` `BitmapLoader`:** Set `.memoryCachePolicy(CachePolicy.DISABLED)`, omit a separate `memoryCacheKey("notification:...")`, and copy to immutable `ARGB_8888` only when `config != ARGB_8888 || isMutable`. Set a shared `diskCacheKey` for HTTP/HTTPS URLs.
+
+### 2. GPU, Offscreen Layers & Compose Tree
+- **`CompositingStrategy.Offscreen`:** Do not keep enabled at rest for occasional transitions or masks (e.g. `CoverMorphLayer`, `FadingEdge`, `MarqueeText`). Do not disable `Offscreen` for `BlendMode.DstIn` (such as `PlayerArtworkFade`), or the gradient renders as a black rectangle.
+- **Full-Screen Blurs & `glassRoot`:** Always pass `isActive = { ... }` to every `Modifier.glassRoot(...)`. Do not render static `PlayerBlurBackdrop` beneath a fully opaque `CanvasLiveBlurLayer` (`alpha >= 0.995f`), and do not draw a sharp image beneath an opaque `GlassPillBackground` (keep `blurDisabled` / `API < 31` as the fallback).
+- **Hidden Tree Beneath Full Player:** Never read high-frequency states (`playerUiState`, `playbackState`, `isPlaying`, `error`) at the top of `ScaffoldShell`; push subscriptions down into leaf scopes (`PlayerOverlayScope`, `MascotOverlayScope`). When `LocalAppContentObscured == true`, apply `Modifier.clearAndSetSemantics {}` to the background `NavigationHost` and obscured toolbar.
+
+### 3. Player Lifecycle, Skips & Visual Transitions
+- **Canvas `ExoPlayer`:** Do not wrap `rememberCanvasPlaybackController(...)` in an `if` gated on sheet open/close (`>= 0.995f` / `<= 0.005f`). Keep the controller at a stable scope with immediate pause/`stop()`/`clearVideoSurface()` on collapse and deferred `release()` after an idle timeout (`45s`).
+- **No Quality Downgrades as Quick Fixes:** Do not lower Canvas video resolution or bitrate (`setMaxVideoSize` / `setMaxVideoBitrate`) or degrade mascot/artwork sharpness to bypass architectural slowdowns; remove unnecessary recreations, GC churn, and offscreen layers first.
+- **Rapid Skips:** Defer heavy side effects (`YouTubeVideoSession`, video decoder, `Crossmix` analysis, full-screen blur, and theme recomputation) behind a settle debounce or carousel scroll-end signal so intermediate tracks do not trigger a `c2.qti.avc.decoder` storm or GC pauses.
+- **Frame & Artwork Retention:** Keep displaying the current artwork or last valid frame until `onRenderedFirstFrame` (video/Canvas) or the next cover finishes loading, without flashing the mascot placeholder. Show the placeholder only when no URL exists or loading actually fails.
+
+### 4. Network, Resolvers & Logging
+- **Expected Network Errors & Misses:** Do not route expected misses (`Could not find format url`, `BetterLyricsTransientException` with `401`/`429`/`5xx`, `get_transcript`) through `reportException()` or `printStackTrace()` to `System.err`. Log via `Timber.d` while preserving `TransientFailure` classification so temporary failures are not stored in the long `negativeCache`.
+- **Request Deduplication:** Cache and deduplicate in-flight `base.js` requests (`PlayerScriptClient`) and repeated `albumId` / empty misses in `AppleMusicProvider` within a single search and session.
+- **Lyrics Providers:** Always filter through `provider.isEnabled(context)` in `orderedProviders()`.
+
+### 5. Baseline Profile & Measurement Protocol
+- **Generated Profiles:** Keep `app/src/fossMobileArm64{Profile,Release}/generated/baselineProfiles/{baseline-prof,startup-prof}.txt` committed in git (with `automaticGenerationDuringBuild = false` and `saveInSrc = true`, builds lose AOT rules for Compose/Media3/Coil without them). Regenerate after major library upgrades or substantial player/startup changes.
+- **Measurement Protocol (`gfxinfo` / `meminfo` / `logcat`):** Strictly follow `logcat -c` + `dumpsys gfxinfo ... reset` -> scenario (manual swipes and rapid Next/Prev taps in separate runs) -> capture all 3 outputs. Do not count a swipe-evaluation run if `logcat` shows no track changes.
+- **Peer-Repository Comparisons:** Do not rely on index signatures alone (such as XERJ without function bodies); inspect actual files on disk (`path:line`).
+- **Diagnose Before Editing:** Localize the root cause from dumps/logs and `file:line` first, then modify code in separate, single-topic logical commits.

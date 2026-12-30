@@ -23,6 +23,12 @@ import io.ktor.http.HttpStatusCode
 import io.ktor.serialization.kotlinx.KotlinxSerializationConverter
 import io.ktor.serialization.kotlinx.json.json
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.Deferred
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.contentOrNull
@@ -32,6 +38,7 @@ import kotlinx.serialization.json.jsonPrimitive
 import re.muwmix.yuma.canvas.models.CanvasArtwork
 import java.util.Locale
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.atomic.AtomicLong
 
 object AppleMusicProvider {
     // ── Logging ──────────────────────────────────────────────────────────────────────
@@ -54,6 +61,8 @@ object AppleMusicProvider {
 
     private const val AMP_BASE_URL = "https://amp-api.music.apple.com"
     private const val CACHE_TTL_MS = 1000L * 60 * 60 * 24 // 24 hours
+    private const val NEGATIVE_CACHE_SIZE = 64
+    private const val NEGATIVE_CACHE_TTL_MS = 1000L * 60 * 20 // 20 minutes
 
     // ── Networking ───────────────────────────────────────────────────────────────────
 
@@ -91,8 +100,91 @@ object AppleMusicProvider {
         val expiresAtMs: Long,
     )
 
+    private data class NegativeCacheEntry(
+        val expiresAtMs: Long,
+    )
+
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val cache = ConcurrentHashMap<String, CacheEntry>()
+    private val keyGenerations = ConcurrentHashMap<String, AtomicLong>()
+    private val negativeCacheLock = Any()
+    private val negativeCache =
+        object : LinkedHashMap<String, NegativeCacheEntry>(NEGATIVE_CACHE_SIZE, 0.75f, true) {
+            override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, NegativeCacheEntry>?): Boolean =
+                size > NEGATIVE_CACHE_SIZE
+        }
+    private val inFlight = ConcurrentHashMap<String, Deferred<CanvasArtwork?>>()
     private val webToken by lazy { AppleMusicWebToken(client) }
+
+    private fun getValidNegativeEntry(key: String): Boolean {
+        val now = System.currentTimeMillis()
+        synchronized(negativeCacheLock) {
+            val entry = negativeCache[key] ?: return false
+            if (now >= entry.expiresAtMs) {
+                negativeCache.remove(key)
+                return false
+            }
+            return true
+        }
+    }
+
+    private fun putNegativeCache(key: String) {
+        synchronized(negativeCacheLock) {
+            negativeCache[key] =
+                NegativeCacheEntry(
+                    expiresAtMs = System.currentTimeMillis() + NEGATIVE_CACHE_TTL_MS,
+                )
+        }
+    }
+
+    private fun removeNegativeCache(key: String) {
+        synchronized(negativeCacheLock) {
+            negativeCache.remove(key)
+        }
+    }
+
+    private suspend fun getOrFetchCached(
+        key: String,
+        forceRefresh: Boolean = false,
+        fetcher: suspend () -> CanvasArtwork?,
+    ): CanvasArtwork? {
+        if (forceRefresh) {
+            keyGenerations.computeIfAbsent(key) { AtomicLong(0L) }.incrementAndGet()
+            cache.remove(key)
+            removeNegativeCache(key)
+            inFlight.remove(key)
+        } else {
+            cache[key]?.takeIf { it.expiresAtMs > System.currentTimeMillis() }?.let { return it.value }
+            if (getValidNegativeEntry(key)) return null
+        }
+
+        val deferred =
+            inFlight.computeIfAbsent(key) {
+                val generation = keyGenerations.computeIfAbsent(key) { AtomicLong(0L) }.get()
+                lateinit var job: Deferred<CanvasArtwork?>
+                job =
+                    scope.async(start = CoroutineStart.LAZY) {
+                        try {
+                            val result = fetcher()
+                            if (keyGenerations[key]?.get() == generation) {
+                                if (result != null) {
+                                    if (cache.size >= 128) cache.clear()
+                                    cache[key] = CacheEntry(result, System.currentTimeMillis() + CACHE_TTL_MS)
+                                    removeNegativeCache(key)
+                                } else {
+                                    putNegativeCache(key)
+                                }
+                            }
+                            result
+                        } finally {
+                            inFlight.remove(key, job)
+                        }
+                    }
+                job
+            }
+        deferred.start()
+        return deferred.await()
+    }
 
     private suspend fun catalogGet(
         url: String,
@@ -147,11 +239,9 @@ object AppleMusicProvider {
     ): CanvasArtwork? {
         Log.d("getByAlbumArtist: album='$album', artist='$artist'")
         val key = cacheKey("sa", album, artist, storefront)
-        cache[key]?.takeIf { it.expiresAtMs > System.currentTimeMillis() }?.let { return it.value }
-        val result = searchAndFetchMotion(album, artist, album, storefront, "albums")
-        if (cache.size >= 128) cache.clear()
-        if (result != null) cache[key] = CacheEntry(result, System.currentTimeMillis() + CACHE_TTL_MS)
-        return result
+        return getOrFetchCached(key = key) {
+            searchAndFetchMotion(album, artist, album, storefront, "albums")
+        }
     }
 
     suspend fun getBySongArtist(
@@ -162,15 +252,12 @@ object AppleMusicProvider {
         forceRefresh: Boolean = false,
     ): CanvasArtwork? {
         val key = cacheKey("song", song, artist, album ?: "", storefront)
-        if (forceRefresh) {
-            cache.remove(key)
-        } else {
-            cache[key]?.takeIf { it.expiresAtMs > System.currentTimeMillis() }?.let { return it.value }
+        return getOrFetchCached(
+            key = key,
+            forceRefresh = forceRefresh,
+        ) {
+            searchAndFetchMotion(song, artist, album, storefront, "songs", forceRefresh)
         }
-        val result = searchAndFetchMotion(song, artist, album, storefront, "songs", forceRefresh)
-        if (cache.size >= 128) cache.clear()
-        if (result != null) cache[key] = CacheEntry(result, System.currentTimeMillis() + CACHE_TTL_MS)
-        return result
     }
 
     suspend fun getByAlbumId(
@@ -178,10 +265,9 @@ object AppleMusicProvider {
         storefront: String = "us",
     ): CanvasArtwork? {
         val key = cacheKey("id", albumId, storefront)
-        cache[key]?.takeIf { it.expiresAtMs > System.currentTimeMillis() }?.let { return it.value }
-        val result = fetchMotionArtwork(albumId, storefront, null)
-        cache[key] = CacheEntry(result, System.currentTimeMillis() + CACHE_TTL_MS)
-        return result
+        return getOrFetchCached(key = key) {
+            fetchMotionArtwork(albumId, storefront, null)
+        }
     }
 
     // ── Core Logic ───────────────────────────────────────────────────────────────────
@@ -235,6 +321,7 @@ object AppleMusicProvider {
 
             Log.d("Found ${scoredResults.size} scored results for term '$term'")
 
+            val attemptedAlbumIds = HashSet<String>()
             for ((score, obj) in scoredResults) {
                 if (score < 12) {
                     Log.d("skipping result with low score: $score")
@@ -249,6 +336,11 @@ object AppleMusicProvider {
                 val targetAlbumId = resolveAlbumId(obj, attributes, itemType, resultName)
                 if (targetAlbumId == null || targetAlbumId.startsWith("pl.")) {
                     Log.d("skipping null or playlist albumId ($targetAlbumId) for $resultName ($resultArtistName)")
+                    continue
+                }
+
+                if (!attemptedAlbumIds.add(targetAlbumId)) {
+                    Log.d("skipping duplicate albumId $targetAlbumId (from $itemType)")
                     continue
                 }
 

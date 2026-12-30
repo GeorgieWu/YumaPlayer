@@ -114,10 +114,12 @@ class CanvasPlaybackLifecycleTest {
             initialUrl = "https://example.com/previous.mp4",
         )
         controller.clear()
+        assertEquals(listOf("stop", "clearMediaItems", "clearVideoSurface"), calls)
+        calls.clear()
         controller.handleFirstFrameRendered(isPlaying = true, isStarted = true)
 
         assertFalse(controller.isVideoReady)
-        assertEquals(listOf("stop", "clearMediaItems"), calls)
+        assertTrue(calls.isEmpty())
     }
 
     @Test
