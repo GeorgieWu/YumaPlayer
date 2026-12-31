@@ -22,6 +22,7 @@ import kotlinx.coroutines.launch
 import re.muwmix.yuma.MainActivity
 import re.muwmix.yuma.constants.AutoSkipNextOnErrorKey
 import re.muwmix.yuma.constants.LosslessOnlyModeKey
+import re.muwmix.yuma.constants.LosslessWifiOnlyKey
 import re.muwmix.yuma.constants.MaxSongCacheSizeKey
 import re.muwmix.yuma.constants.PlaybackSource
 import re.muwmix.yuma.constants.SongCacheQuality
@@ -44,7 +45,6 @@ import re.muwmix.yuma.playback.engine.extractMediaIdFromCacheKey
 import re.muwmix.yuma.playback.engine.flacCacheKey
 import re.muwmix.yuma.playback.engine.flacStreamCacheKey
 import re.muwmix.yuma.playback.engine.shouldBypassYouTubeResolver
-import re.muwmix.yuma.playback.engine.streamCacheKey
 import re.muwmix.yuma.playback.engine.validateLegacyCacheKeyAcrossCaches
 import re.muwmix.yuma.playback.engine.ytStreamCacheKey
 import re.muwmix.yuma.playback.recovery.PlaybackRecoveryEngine
@@ -65,6 +65,7 @@ import re.muwmix.yuma.spotify.SpotifyPlaceholders
 import re.muwmix.yuma.storage.StorageFolderKind
 import re.muwmix.yuma.storage.StorageLocationRepository
 import re.muwmix.yuma.utils.get
+import re.muwmix.yuma.utils.isLowDataModeActive
 import timber.log.Timber
 import java.io.IOException
 
@@ -130,6 +131,10 @@ internal fun MusicService.resolvePlaybackDataSpec(
     Timber.tag("PlaybackTiming").i("[$mediaId] START resolvePlaybackDataSpec (allowCache=$allowCacheShortCircuit)")
 
     val authFingerprint = YouTube.currentPlaybackAuthState().fingerprint
+    // A cached URL still uses the network. Keep downloaded and disk-cached FLAC eligible.
+    val networkSource = if (currentSource == PlaybackSource.FLAC &&
+        isLowDataModeActive(dataStore.get(LosslessWifiOnlyKey, false))
+    ) PlaybackSource.YT_MUSIC else currentSource
 
     val memProbeStart = android.os.SystemClock.elapsedRealtime()
     val memoryUrl =
@@ -140,7 +145,7 @@ internal fun MusicService.resolvePlaybackDataSpec(
                 dataSpec = dataSpec,
                 mediaId = mediaId,
                 authFingerprint = authFingerprint,
-                effectiveSource = currentSource,
+                effectiveSource = networkSource,
                 knownContentLength = null,
                 storedFormat = null,
             )
@@ -200,7 +205,7 @@ internal fun MusicService.resolvePlaybackDataSpec(
         dataStore.get(SongCacheQualityKey, SongCacheQuality.SAME_AS_STREAMING.name)
             .toEnum(SongCacheQuality.SAME_AS_STREAMING)
     val isFlacFullyCached =
-        if (currentSource == PlaybackSource.YT_MUSIC) {
+        if (networkSource == PlaybackSource.YT_MUSIC) {
             false
         } else {
             isKeyFullyCached(flacStreamCacheKey(mediaId), mediaId) ||
@@ -209,7 +214,7 @@ internal fun MusicService.resolvePlaybackDataSpec(
         }
     val sourcePlan =
         resolvePlaybackSourcePlan(
-            currentSource = currentSource,
+            currentSource = networkSource,
             shouldBypassFlac = shouldBypassFlac,
             isFlacFullyCached = isFlacFullyCached,
             maxSongCacheSize = maxSongCacheSize,
@@ -227,9 +232,6 @@ internal fun MusicService.resolvePlaybackDataSpec(
             }
         }
     }
-
-    val primaryVersionedKey = streamCacheKey(mediaId, effectiveSource)
-    val knownContentLength = getOrResolveContentLength(targetKey = primaryVersionedKey, mediaId = mediaId, storedFormat = null)
 
     if (effectiveSource == PlaybackSource.FLAC) {
         val flacStart = android.os.SystemClock.elapsedRealtime()
@@ -292,7 +294,7 @@ internal fun MusicService.resolvePlaybackDataSpec(
         dataSpec = dataSpec,
         mediaId = mediaId,
         networkCacheKey = networkCacheKey,
-        knownContentLength = knownContentLength,
+        knownContentLength = getOrResolveContentLength(ytStreamCacheKey(mediaId), mediaId, storedFormat = null),
         playbackData = playbackData,
     )
     val totalTime = android.os.SystemClock.elapsedRealtime() - startTime

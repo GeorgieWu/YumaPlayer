@@ -283,6 +283,7 @@ fun CachePlaylistScreen(
                     YumaEmptyState(
                         title = stringResource(R.string.playlist_is_empty),
                         mood = YumaMood.Oops,
+                        useAnimatedMascot = true,
                     )
                 }
             }
@@ -292,6 +293,7 @@ fun CachePlaylistScreen(
                     YumaEmptyState(
                         title = stringResource(R.string.no_results_found),
                         mood = YumaMood.Search,
+                        useAnimatedMascot = true,
                     )
                 }
             } else {

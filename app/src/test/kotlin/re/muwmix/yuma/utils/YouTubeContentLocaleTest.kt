@@ -8,6 +8,13 @@ import java.util.Locale
 
 class YouTubeContentLocaleTest {
     @Test
+    fun legacyLanguageCodesKeepTheSelectedRegion() {
+        assertEquals(YouTubeLocale("JP", "id"), youTubeContentLocale("JP", "in", Locale.CHINA))
+        assertEquals(YouTubeLocale("HK", "he"), youTubeContentLocale("CN", "iw", Locale.CHINA))
+        assertEquals(YouTubeLocale("JP", "he"), youTubeContentLocale("JP", null, Locale("iw", "IL")))
+    }
+
+    @Test
     fun systemDefaultAndRestoredSettingsUseTheSameRegion() {
         val system = Locale.forLanguageTag("zh-Hans-CN")
         for (saved in listOf(null, "system", SYSTEM_DEFAULT, "CN")) {

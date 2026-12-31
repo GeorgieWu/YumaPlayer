@@ -21,6 +21,7 @@ import io.mockk.mockkObject
 import io.mockk.mockkStatic
 import io.mockk.unmockkAll
 import io.mockk.verify
+import re.muwmix.yuma.constants.LosslessWifiOnlyKey
 import re.muwmix.yuma.constants.PlaybackSource
 import re.muwmix.yuma.db.MusicDatabase
 import re.muwmix.yuma.db.entities.FormatEntity
@@ -38,8 +39,10 @@ import re.muwmix.yuma.playback.resolvers.resolveFlacPlaybackDataSpec
 import re.muwmix.yuma.playback.resolvers.resolveFromMemoryUrlPolicy
 import re.muwmix.yuma.playback.resolvers.resolveTargetDataKey
 import re.muwmix.yuma.playback.resolvers.resolveYtPlaybackResponse
+import re.muwmix.yuma.utils.PreferenceStore
 import re.muwmix.yuma.utils.StreamUrlCache
 import re.muwmix.yuma.utils.YTPlayerUtils
+import re.muwmix.yuma.utils.isLowDataModeActive
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -322,6 +325,27 @@ class SourceIsolatedPolicyTest {
         verify(exactly = 0) { playerCache.getContentMetadata(flacStreamCacheKey(mediaId)) }
         verify(exactly = 0) { downloadCache.getContentMetadata(flacCacheKey(mediaId)) }
         verify(exactly = 0) { playerCache.getContentMetadata(flacCacheKey(mediaId)) }
+    }
+
+    @Test
+    fun wifiOnlySkipsCachedFlacUrlOnMobileData() {
+        mockkObject(PreferenceStore)
+        mockkStatic("re.muwmix.yuma.utils.LowDataModeKt")
+        every { PreferenceStore.get(LosslessWifiOnlyKey) } returns true
+        every { service.isLowDataModeActive(true) } returns true
+        every { service.currentPlaybackSource } returns PlaybackSource.FLAC
+        every { database.getFormatById(any()) } returns null
+        engineHolder.losslessUrlCache.put(
+            "${mediaId}_FLAC",
+            StreamUrl("https://example.com/song.flac", System.currentTimeMillis() + 600_000L, origin = "qobuz"),
+        )
+        val url = "https://yt.example/stream.webm"
+        StreamUrlCache.putCachedStreamUrl(mediaId, url, 251, 300, "auth_fp")
+        val spec = DataSpec.Builder().setUri(mediaId.toUri()).setKey(mediaId).build()
+        val result = service.resolvePlaybackDataSpec(spec, allowCacheShortCircuit = false)
+        assertEquals(url, result.uri.toString())
+        assertEquals(ytStreamCacheKey(mediaId), result.key)
+        verify { service.setActualPlaybackSource(mediaId, PlaybackSource.YT_MUSIC) }
     }
 
     @Test
